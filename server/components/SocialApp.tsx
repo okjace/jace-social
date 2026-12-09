@@ -238,7 +238,10 @@ function Main({ me, setMe, signOut, inviteCode }: {
     // a profile link (jace-social.vercel.app/u/<handle> -> "Open in Jace Social"): #profile=<uuid>
     const prof = h.get("profile");
     if (prof && /^[0-9a-f]{32}$/.test(prof)) setProfile(prof);
-    if ((id && peer) || room || prof) history.replaceState(null, "", location.pathname + location.search);
+    // a launcher's Call button (Jace OneClient): #call=<uuid>&name=<name> rings that friend straight away
+    const callTo = h.get("call");
+    if (callTo && /^[0-9a-f]{32}$/.test(callTo) && Calls.supported()) void calls.call(callTo, h.get("name") ?? "");
+    if ((id && peer) || room || prof || callTo) history.replaceState(null, "", location.pathname + location.search);
   }, []);
   const [voice] = useState(() => new Voice(err));
   const room = useVoice(voice);
