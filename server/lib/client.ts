@@ -223,6 +223,8 @@ export type UpdateCheck = { current: string; latest?: string; newer?: boolean; e
 export type DesktopBridge = {
   signInMinecraft(): Promise<{ token?: string; error?: string }>;
   linkMinecraft(token: string): Promise<{ ok?: boolean; error?: string }>;
+  /** Link Poly+: Microsoft sign-in and the Mojang check on this computer, then /api/v1/polyplus/link (1.0.23+). */
+  linkPolyplus?(token: string): Promise<{ linked?: boolean; name?: string; error?: string }>;
   notify(title: string, body: string): void;
   setUnread(count: number): void;
   version: string;

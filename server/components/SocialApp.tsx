@@ -35,6 +35,7 @@ import { ServerOnboarding, Welcome } from "./Onboarding";
 import { inviteLink, ServerSettings } from "./ServerSettings";
 import { ActivityCard, Avatar, PersonRow } from "./ui";
 import { useVoice, VoiceBar, VoiceRoom, VoiceUsers } from "./Voice";
+import { PolyPlus, type PolyState } from "./PolyPlus";
 
 type FriendsData = { friends: Person[]; incoming: Person[]; outgoing: Person[]; jace?: Person | null; others?: Person[] };
 type View =
@@ -45,7 +46,8 @@ type View =
   | { kind: "appeals"; user: string | null }
   | { kind: "reports" }
   | { kind: "broadcast" }
-  | { kind: "lookup" };
+  | { kind: "lookup" }
+  | { kind: "polyplus" };
 type ModalState =
   | { kind: "settings"; tab?: SettingsTab } | { kind: "group" } | { kind: "server" } | { kind: "serverSettings"; tab?: "invites" }
   | { kind: "channel"; channel: Channel } | { kind: "status" } | { kind: "welcome" } | { kind: "serverWelcome" }
@@ -174,6 +176,10 @@ function Main({ me, setMe, signOut, inviteCode }: {
   const [menu, setMenu] = useState<"account" | "server" | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(COLLAPSED) ?? "[]"); } catch { return []; } });
   const [groupCall, setGroupCall] = useState<Record<string, number>>({});
+  // Poly+ (Polyfrost's friends and chat), linked in the desktop app (components/PolyPlus.tsx)
+  const [poly, setPoly] = useState<PolyState | null>(null);
+  const [polyUnread, setPolyUnread] = useState(0);
+  useEffect(() => { if (!me.is_bot) api<PolyState>("/polyplus").then(setPoly).catch(() => setPoly({ linked: false, available: false })); }, [me.uuid, me.is_bot]);
   const viewRef = useRef(view);
   viewRef.current = view;
   const settings: Settings = me.settings ?? {};
@@ -597,6 +603,13 @@ function Main({ me, setMe, signOut, inviteCode }: {
             <button className={`side-item${view.kind === "lookup" ? " active" : ""}`} onClick={() => go({ kind: "lookup" })}>
               <span style={{ width: 32, textAlign: "center" }}>🔎</span><span className="name">Find people</span>
             </button>
+            {!me.is_bot && (poly?.available || poly?.linked) && (
+              <button className={`side-item${view.kind === "polyplus" ? " active" : ""}${polyUnread ? " unread" : ""}`} onClick={() => go({ kind: "polyplus" })}>
+                <span style={{ width: 32, textAlign: "center", fontWeight: 900, color: "var(--green)" }}>P+</span>
+                <span className="name">Poly+<span className="sub">{poly?.linked ? `Chats as ${poly.name}` : "Link your Poly+ chats"}</span></span>
+                {polyUnread > 0 && <span className="badge">{polyUnread}</span>}
+              </button>
+            )}
             {appealsOn && (
               <button className={`side-item${view.kind === "appeals" ? " active" : ""}${appealsUnread ? " unread" : ""}`}
                 onClick={() => go({ kind: "appeals", user: null })}>
@@ -688,6 +701,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
 
       {/* main */}
       <main className="main">
+        {view.kind === "polyplus" && <PolyPlus state={poly} onState={setPoly} onError={err} back={() => setMobileMain(false)} onUnread={setPolyUnread} />}
         {view.kind === "lookup" && <FindPeople onOpen={(uuid) => setProfile(uuid)} back={() => setMobileMain(false)} />}
         {view.kind === "broadcast" && me.jace_staff && <>
           <div className="main-head"><button className="icon-btn mobile-only" onClick={() => setMobileMain(false)}>‹</button>

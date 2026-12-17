@@ -119,3 +119,16 @@ def link(base: str, acc: dict, token: str) -> dict:
     """Link this Minecraft account to the signed-in Jace account."""
     sid = _join(base, acc)
     return _api(base, "POST", "/api/v1/link/minecraft", {"name": acc["name"], "server_id": sid}, token)
+
+
+def link_polyplus(base: str, acc: dict, token: str) -> dict:
+    """Link Poly+ (Polyfrost's friends and chat) to the signed-in player. This computer "joins" a
+    random server id with Mojang, as Jace OneClient does for Poly+; Jace Social then asks Poly+ to
+    check it with Mojang and keeps only the Poly+ token. The Minecraft token stays here."""
+    import secrets
+    sid = secrets.token_hex(20)
+    r = session.post("https://sessionserver.mojang.com/session/minecraft/join", timeout=20, json={
+        "accessToken": acc["access_token"], "selectedProfile": acc["uuid"], "serverId": sid})
+    if r.status_code not in (200, 204):
+        raise AuthError("Mojang didn't accept the sign-in - try again in a minute")
+    return _api(base, "POST", "/api/v1/polyplus/link", {"name": acc["name"], "server_id": sid}, token)

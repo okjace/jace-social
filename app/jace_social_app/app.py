@@ -43,6 +43,7 @@ BRIDGE_JS = """
       version: b.version,
       signInMinecraft: function () { return call("signInMinecraft"); },
       linkMinecraft: function (token) { return call("linkMinecraft", token); },
+      linkPolyplus: b.linkPolyplus ? function (token) { return call("linkPolyplus", token); } : undefined,
       notify: function (title, body) { b.notify(String(title), String(body)); },
       setUnread: function (n) { b.setUnread(Number(n) || 0); },
       installed: b.installed,
@@ -280,6 +281,12 @@ class Bridge(QObject):
     @Slot(int, str)
     def linkMinecraft(self, rid: int, token: str):
         self._microsoft(rid, lambda acc: minecraft.link(BASE, acc, token))
+
+    @Slot(int, str)
+    def linkPolyplus(self, rid: int, token: str):
+        """Poly+ in Jace Social: sign in with Microsoft here, prove the account to Mojang here,
+        and let Jace Social get a Poly+ token (minecraft.link_polyplus)."""
+        self._microsoft(rid, lambda acc: minecraft.link_polyplus(BASE, acc, token))
 
     @Slot(str, str)
     def notify(self, title: str, body: str):
