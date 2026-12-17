@@ -40,11 +40,11 @@ struct ServerView: View {
             if let e = error { Text(e).foregroundStyle(JaceColor.red) }
             if let d = detail {
                 if let about = d.server.description, !about.isEmpty {
-                    Text(about).foregroundStyle(JaceColor.muted).listRowBackground(JaceColor.bg)
+                    Text(about).foregroundStyle(JaceColor.muted).rowBg()
                 }
                 ForEach(channelLayout(d.channels)) { group in
                     Section {
-                        ForEach(group.channels) { c in channelRow(c, d, muted: muted).listRowBackground(JaceColor.bg) }
+                        ForEach(group.channels) { c in channelRow(c, d, muted: muted).rowBg() }
                     } header: {
                         if let cat = group.category {
                             Text(cat.name).contextMenu {
@@ -58,7 +58,7 @@ struct ServerView: View {
                 Section("Members — \(members.count)") {
                     ForEach(members) { p in
                         NavigationLink(value: Route.profile(p.uuid, id)) { PersonRow(person: p, line: p.online ? describe(p) : "Offline") }
-                            .listRowBackground(JaceColor.bg)
+                            .rowBg()
                     }
                 }
             } else if error == nil {

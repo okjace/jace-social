@@ -1,16 +1,18 @@
 import UIKit
 
-/// The website's dark theme (server/app/globals.css).
+/// Jace OneClient's colors (its "PolyGlass Dark" theme): navy pages and cards, blue-white text,
+/// its blue accent, and its red and green.
 enum Theme {
-    static let bg = hex(0x111317)
-    static let bg2 = hex(0x16181d)
-    static let panel = hex(0x1c1f26)
-    static let line = hex(0x2a2e37)
-    static let text = hex(0xe6e8ec)
-    static let muted = hex(0x8b919c)
-    static let green = hex(0x3ddc84)
-    static let onGreen = hex(0x0c1410)
-    static let red = hex(0xe0605a)
+    static let bg = hex(0x11171c)
+    static let bg2 = hex(0x151c22)
+    static let panel = hex(0x1a2229)
+    static let line = hex(0x252e37)
+    static let text = hex(0xd5dbff)
+    static let muted = hex(0x757883)
+    static let green = hex(0x2b4bff)          // the accent (Jace OneClient's blue; the name is the website's)
+    static let onGreen = UIColor.white
+    static let online = hex(0x239a60)         // Jace OneClient's success green
+    static let red = hex(0xff4444)
     static let yellow = hex(0xe0b44a)
 
     static func hex(_ n: Int) -> UIColor {
@@ -19,10 +21,10 @@ enum Theme {
 
     static func status(_ s: String?) -> UIColor {
         switch s ?? "offline" {
-        case "online": return green
+        case "online": return online
         case "idle": return yellow
         case "dnd": return red
-        default: return hex(0x6b717c)
+        default: return hex(0x5c6370)
         }
     }
 

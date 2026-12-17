@@ -239,7 +239,7 @@ final class CallViewController: UIViewController {
         if i.state == "ringing" {
             buttons.addArrangedSubview(callButton("Decline", red: true, self, #selector(hangUp)))
             let answer = callButton("Answer", self, #selector(answer))
-            answer.backgroundColor = Theme.green
+            answer.backgroundColor = Theme.online
             buttons.addArrangedSubview(answer)
         } else {
             buttons.addArrangedSubview(callButton(i.muted ? "Unmute" : "Mute", self, #selector(mute)))

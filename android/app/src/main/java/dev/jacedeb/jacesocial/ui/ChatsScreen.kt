@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -72,6 +73,7 @@ fun ChatsScreen(store: Store, open: (ChatTarget, String) -> Unit) {
         var menuFor by remember { mutableStateOf<String?>(null) }
         TopAppBar(title = { Text("Chats", fontWeight = FontWeight.Bold) },
             actions = {
+                IconButton(onClick = { nav.go("find-people") }) { Icon(Icons.Filled.Search, "Find people") }
                 IconButton(onClick = { nav.go("new-group") }) { Icon(Icons.Filled.GroupAdd, "New group chat") }
                 IconButton(onClick = { adding = true }) { Icon(Icons.Filled.PersonAdd, "Add friend") }
             })
@@ -89,6 +91,19 @@ fun ChatsScreen(store: Store, open: (ChatTarget, String) -> Unit) {
                 error?.let { item { Text(it, color = JaceColors.red, modifier = Modifier.padding(16.dp)) } }
                 val f = friends
                 if (f == null) { item { Text("Loading…", color = JaceColors.muted, modifier = Modifier.padding(16.dp)) }; return@LazyColumn }
+                item(key = "polyplus") {        // Poly+ chats (Polyfrost's), linked in the desktop app: PolyPlusScreen.kt
+                    Row(Modifier.fillMaxWidth().clickable { nav.go("polyplus") }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(JaceColors.panel), contentAlignment = Alignment.Center) {
+                            Text("P+", color = JaceColors.green, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Poly+", fontWeight = FontWeight.SemiBold)
+                            Text("Your Poly+ friends and chats", color = JaceColors.muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 if (f.incoming.isNotEmpty()) {
                     item { SectionTitle("Friend requests — ${f.incoming.size}") }
                     items(f.incoming, key = { "in" + it.uuid }) { p ->

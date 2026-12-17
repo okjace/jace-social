@@ -172,6 +172,13 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: S
                         BotActivityScreen(e.arguments!!.getString("id")!!, e.arguments!!.getString("server"))
                     }
                     composable("voice") { VoiceRoomScreen() }
+                    composable("find-people") { FindPeopleScreen() }
+                    composable("polyplus") { PolyPlusScreen() }
+                    composable("polyplus-chat/{id}?title={title}", arguments = listOf(
+                        navArgument("id") { type = NavType.IntType },
+                        navArgument("title") { type = NavType.StringType; defaultValue = "" })) { e ->
+                        PolyChatScreen(e.arguments!!.getInt("id"), e.arguments!!.getString("title") ?: "")
+                    }
                     composable("welcome") { WelcomeScreen() }
                 }
             }

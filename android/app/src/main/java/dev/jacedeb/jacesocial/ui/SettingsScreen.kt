@@ -167,7 +167,7 @@ private fun AppearanceSettings() {
             Text(label)
         }
         Heading("Accent color")
-        Swatches(s.accent ?: "#3ddc84") { store.saveSettings(jo("accent" to it)) }
+        Swatches(s.accent ?: DEFAULT_ACCENT) { store.saveSettings(jo("accent" to it)) }
         var scale by remember { mutableStateOf((s.font_scale ?: 1.0).toFloat()) }
         Heading("Text size: ${(scale * 100).toInt()}%")
         Slider(scale, { scale = it }, valueRange = 0.8f..1.4f, steps = 11, onValueChangeFinished = { store.saveSettings(jo("font_scale" to scale.toDouble())) })

@@ -297,6 +297,7 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
                 MessageRow(m, who(m.sender), grouped, m.reply_to?.let { replies[it.toString()] }, ::who, mine, settings, me?.uuid,
                     canPin = target is ChatTarget.Channel && (group != null || can(P.MANAGE_MESSAGES)),
                     canDelete = mine || (isServer && can(P.MANAGE_MESSAGES)),
+                    reportScope = if (target is ChatTarget.Direct) "d" else "c",
                     onReply = { replyTo = m; editing = null },
                     onEdit = { editing = m; replyTo = null; text = m.body },
                     onDelete = { scope.launch { runCatching { session.api.delete(target, m.id) }.onSuccess { messages = messages.filter { it.id != m.id } }.onFailure { error = it.message } } },
@@ -354,7 +355,7 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun MessageRow(m: Message, sender: Person?, grouped: Boolean, reply: ReplyPreview?, who: (String?) -> Person?, mine: Boolean,
-                       settings: Settings, meId: String?, canPin: Boolean, canDelete: Boolean,
+                       settings: Settings, meId: String?, canPin: Boolean, canDelete: Boolean, reportScope: String,
                        onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: (Boolean) -> Unit, onReact: (String) -> Unit) {
     val store = LocalStore.current
     val nav = LocalNav.current
@@ -366,6 +367,7 @@ private fun MessageRow(m: Message, sender: Person?, grouped: Boolean, reply: Rep
     }
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
     val compact = settings.compact == true
     val avatars = settings.show_avatars != false
     val pinged = !mine && meId != null && m.mentions.contains(meId)
@@ -422,10 +424,12 @@ private fun MessageRow(m: Message, sender: Person?, grouped: Boolean, reply: Rep
             if (canPin) DropdownMenuItem(text = { Text(if (m.pinned_at != null) "Unpin" else "Pin") }, onClick = { menu = false; onPin(m.pinned_at == null) })
             if (mine) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
             if (canDelete) DropdownMenuItem(text = { Text("Delete", color = JaceColors.red) }, onClick = { menu = false; deleting = true })
+            if (!mine && m.sender != "00000000000000000000000000000ace") DropdownMenuItem(text = { Text("Report", color = JaceColors.red) }, onClick = { menu = false; reporting = true })
             if (settings.developer == true) DropdownMenuItem(text = { Text("Copy message id") }, onClick = { menu = false; copyText(context, m.id.toString()) })
         }
     }
     if (deleting) Confirm("Delete this message?", yes = "Delete", danger = true, onDismiss = { deleting = false }, onYes = onDelete)
+    if (reporting) ReportDialog("this message", dev.jacedeb.jacesocial.data.jo("scope" to reportScope, "message_id" to m.id)) { reporting = false }
 }
 
 private val TOKENS = Regex("""(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|~~[^~]+~~|https?://\S+|<@([0-9a-f]{32})>)""")
@@ -463,7 +467,7 @@ fun parseTime(iso: String): Instant? = runCatching { java.time.OffsetDateTime.pa
 fun timeOf(iso: String, settings: Settings? = null): String =
     parseTime(iso)?.let { (if (settings?.time_format == "24h") TIME24 else TIME12).format(it) } ?: ""
 
-private fun minutesBetween(a: String, b: String): Long {
+internal fun minutesBetween(a: String, b: String): Long {
     val x = parseTime(a) ?: return 99
     val y = parseTime(b) ?: return 99
     return (y.epochSecond - x.epochSecond) / 60

@@ -102,6 +102,15 @@ FIXTURES = {
     f"/servers/{SID}/bans": {"bans": []},
     "/calls/ice": {"ice_servers": [{"urls": "stun:stun.l.google.com:19302"}], "relay": False},
     # the same version as the test build, so no update prompt covers the screenshots
+    # Poly+ (server/lib/polyplus.ts): linked, one friend online, one chat
+    "/polyplus": {"linked": True, "available": True, "name": "Steve", "uuid": "1" * 32},
+    "/polyplus/friends": {"friends": [{"uuid": "2" * 32, "name": "Alex", "avatar_url": None, "online": True, "best": True, "since": "2026-01-01T00:00:00Z"}],
+                          "incoming": [{"id": 5, "uuid": "3" * 32, "name": "Notch", "avatar_url": None, "at": "2026-12-01T00:00:00Z"}], "outgoing": []},
+    "/polyplus/chats": {"chats": [{"id": 7, "kind": "dm", "name": "Alex", "avatar_url": None, "unread": True,
+                                   "members": [{"uuid": "1" * 32, "name": "Steve", "avatar_url": None}, {"uuid": "2" * 32, "name": "Alex", "avatar_url": None}],
+                                   "last_message": {"content": "want to play?", "sender": "2" * 32, "sender_name": "Alex", "sent_at": "2026-12-17T10:00:00Z"}}]},
+    "/polyplus/chats/7/messages": {"me": "1" * 32, "messages": [
+        {"id": 1, "uuid": "2" * 32, "name": "Alex", "avatar_url": None, "content": "want to play?", "sent_at": "2026-12-17T10:00:00Z", "edited_at": None}]},
     "/releases/mobile": {"version": "2.0.1", "notes": "", "page": "https://github.com/okjace/jace-social/releases", "downloads": []},
 }
 next_id = [100]
@@ -145,6 +154,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"messages": msgs, "people": PEOPLE, "replies": replies_for(msgs), "perms": 2147483647})
             return self.reply(200, {"message": add(CHANNELS.setdefault(cid, []), channel_id=cid, body=body.get("body", ""),
                                                    reply_to=body.get("reply_to"))})
+        if path == "/users" and method == "GET":                # Find people
+            return self.reply(200, {"users": [dict(PEOPLE[ZED], is_friend=True)]})
+        if path == "/polyplus/chats/7/messages" and method == "POST":
+            next_id[0] += 1
+            return self.reply(200, {"id": next_id[0], "uuid": "1" * 32, "name": "Steve", "avatar_url": None, "content": body.get("content", ""),
+                                    "sent_at": "2026-12-17T10:01:00Z", "edited_at": None})
+        if path.startswith("/polyplus/dm/"):
+            return self.reply(200, {"id": 7})
         if path.startswith("/users/"):
             uid = path.split("/")[2]
             return self.reply(200, dict(PEOPLE.get(uid, PEOPLE[ZED]), is_friend=uid != ME, is_you=uid == ME,

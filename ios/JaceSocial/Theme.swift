@@ -1,15 +1,20 @@
 import SwiftUI
 
-/// The website's themes (server/app/globals.css and lib/theme.ts): Dark, Midnight, Forest and Light,
-/// with your accent color. Settings -> Appearance changes them for every device.
+/// Colors. On iPhone and iPad the app uses Apple's own system backgrounds and text colors
+/// (systemBackground, secondarySystemBackground, label...), so the Liquid Glass tab and
+/// navigation bars of iOS 26 sit on the standard backgrounds and the app looks like iOS. They
+/// follow light and dark by themselves. Settings -> Appearance still picks light, dark or "match
+/// my phone" (Midnight and Forest are dark here), and the accent color tints buttons and links.
 enum JaceColor {
     struct Palette { var bg, bg2, panel, text, muted, gray: Color; var light = false }
-    static let dark = Palette(bg: hex("#111317"), bg2: hex("#16181d"), panel: hex("#1c1f26"), text: hex("#e6e8ec"), muted: hex("#8b919c"), gray: hex("#6b717c"))
+    static let dark = Palette(bg: Color(uiColor: .systemBackground), bg2: Color(uiColor: .secondarySystemBackground),
+                              panel: Color(uiColor: .secondarySystemBackground), text: Color(uiColor: .label),
+                              muted: Color(uiColor: .secondaryLabel), gray: Color(uiColor: .tertiaryLabel))
     static let palettes: [String: Palette] = [
         "dark": dark,
-        "midnight": Palette(bg: hex("#000000"), bg2: hex("#07080a"), panel: hex("#0e1013"), text: hex("#e6e8ec"), muted: hex("#8b919c"), gray: hex("#6b717c")),
-        "forest": Palette(bg: hex("#0e1512"), bg2: hex("#121b17"), panel: hex("#17221d"), text: hex("#e6e8ec"), muted: hex("#8ea398"), gray: hex("#6b717c")),
-        "light": Palette(bg: hex("#e9ebef"), bg2: hex("#f2f3f5"), panel: hex("#ffffff"), text: hex("#1d2127"), muted: hex("#5e6672"), gray: hex("#8a919b"), light: true),
+        "midnight": dark,
+        "forest": dark,
+        "light": { var p = dark; p.light = true; return p }(),
     ]
     private(set) static var current = dark
     private(set) static var accent = hex("#3ddc84")
@@ -23,8 +28,8 @@ enum JaceColor {
     static var gray: Color { current.gray }
     static var green: Color { accent }
     static var onGreen: Color { onAccent }
-    static let red = hex("#e0605a")
-    static let yellow = hex("#e0b44a")
+    static let red = Color(uiColor: .systemRed)
+    static let yellow = Color(uiColor: .systemYellow)
     static var light: Bool { current.light }
 
     /// Use these settings; -> a key that changes when the look does (the app redraws with it).
