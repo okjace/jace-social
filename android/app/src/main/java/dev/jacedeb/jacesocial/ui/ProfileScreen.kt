@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,6 +66,7 @@ fun ProfileScreen(uuid: String, serverId: String?) {
     var p by remember { mutableStateOf<FullProfile?>(null) }
     var detail by remember { mutableStateOf<ServerDetail?>(null) }
     var removing by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
     suspend fun load() {
         store.act { p = it.profile(uuid) }
         if (serverId != null) store.act { detail = it.server(serverId) }
@@ -108,8 +110,11 @@ fun ProfileScreen(uuid: String, serverId: String?) {
                     OutlinedButton(onClick = { removing = true }) { Text("Remove friend", color = JaceColors.red) }
                 } else Button(onClick = { scope.launch { if (store.act { it.call("POST", "/friends", jo("uuid" to uuid).toString()) }) { store.refreshFriends(); load(); store.toast("Friend request sent") } } }) { Text("Add friend") }
             }
+            if (!prof.is_you && prof.uuid != "00000000000000000000000000000ace")
+                TextButton(onClick = { reporting = true }) { Text(if (prof.is_bot) "Report this bot" else "Report", color = JaceColors.red) }
         }
     }
+    if (reporting) ReportDialog(prof?.name ?: "them", jo("uuid" to uuid)) { reporting = false }
     if (removing) Confirm("Remove ${prof?.name} from your friends?", yes = "Remove", danger = true, onDismiss = { removing = false }) {
         scope.launch { if (store.act { it.removeFriend(uuid) }) { store.refreshFriends(); load() } }
     }

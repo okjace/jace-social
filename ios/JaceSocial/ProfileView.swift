@@ -9,6 +9,7 @@ struct ProfileView: View {
     @State private var p: FullProfile?
     @State private var detail: ServerDetail?
     @State private var removing = false
+    @State private var reporting = false
 
     var body: some View {
         List {
@@ -34,7 +35,7 @@ struct ProfileView: View {
                             .font(.subheadline).padding(.horizontal, 14).padding(.bottom, 8)
                     }
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(JaceColor.bg)
+                    .rowBg()
                 }
                 if p.online == true, let a = p.activity, a.type != "app" { Section { ActivityCard(a: a) }.rowBg() }
                 if let bio = p.bio, !bio.isEmpty { Section("About me") { Text(bio) }.rowBg() }
@@ -69,6 +70,9 @@ struct ProfileView: View {
                             Button("Add friend") { Task { if await store.act({ try await $0.addFriend(uuid: uuid) }) { store.show("Friend request sent"); await store.refreshFriends(); await load() } } }
                         }
                     }
+                    if p.is_you != true && p.uuid != "00000000000000000000000000000ace" {
+                        Button(p.is_bot == true ? "Report this bot" : "Report", role: .destructive) { reporting = true }
+                    }
                 }
                 .rowBg()
             } else {
@@ -78,6 +82,7 @@ struct ProfileView: View {
         .jaceList()
         .navigationTitle(p?.name ?? "Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $reporting) { ReportView(what: p?.name ?? "them", target: ["uuid": uuid]).environmentObject(store) }
         .task(id: uuid) { await load() }
         .confirmationDialog("Remove \(p?.name ?? "") from your friends?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { Task { if await store.act({ try await $0.removeFriend(uuid) }) { await store.refreshFriends(); await load() } } }

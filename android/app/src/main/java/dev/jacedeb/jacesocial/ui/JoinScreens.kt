@@ -192,7 +192,7 @@ fun WelcomeScreen() {
                     RadioButton((me.settings.theme ?: "dark") == id, { store.saveSettings(jo("theme" to id)) }); Text(label)
                 }
                 Heading("Accent color")
-                Swatches(me.settings.accent ?: "#3ddc84") { store.saveSettings(jo("accent" to it)) }
+                Swatches(me.settings.accent ?: DEFAULT_ACCENT) { store.saveSettings(jo("accent" to it)) }
                 Muted("You can change all of this later in You → Appearance.")
             }
             2 -> {

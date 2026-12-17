@@ -21,6 +21,9 @@ enum Route: Hashable {
     case botActivity(String, String?)
     case voice
     case welcome
+    case polyplus
+    case polyChat(Int, String)
+    case findPeople
 }
 
 /// Navigation: the tab you're on and what's open on top of each tab.
@@ -150,9 +153,10 @@ struct ToggleRow: View {
 }
 
 extension View {
-    /// The app's list look: its own background, rows on the theme's colors.
-    func jaceList() -> some View { scrollContentBackground(.hidden).background(JaceColor.bg) }
-    func rowBg() -> some View { listRowBackground(JaceColor.panel) }
+    /// The app's list look: Apple's own grouped backgrounds (systemGroupedBackground behind,
+    /// secondarySystemGroupedBackground rows), so Liquid Glass bars look as they do in iOS's apps.
+    func jaceList() -> some View { background(Color(uiColor: .systemGroupedBackground)) }
+    func rowBg() -> some View { listRowBackground(Color(uiColor: .secondarySystemGroupedBackground)) }
 }
 
 /// "2 min", "3 h 5 min", "4 days" (since an ISO time).

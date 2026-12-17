@@ -16,7 +16,7 @@ struct PersonRow: View {
                 Text("\(n)").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2).background(JaceColor.red, in: Capsule())
             }
         }
-        .listRowBackground(JaceColor.bg)
+        .rowBg()
     }
 }
 

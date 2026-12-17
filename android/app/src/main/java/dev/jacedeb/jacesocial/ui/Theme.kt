@@ -14,19 +14,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import dev.jacedeb.jacesocial.data.Settings
 
-/** The website's themes (server/app/globals.css and lib/theme.ts): Dark, Midnight, Forest and
- *  Light, with your accent color. Settings -> Appearance changes them for every device. */
+/** Colors: Jace OneClient's (its "PolyGlass Dark" and "PolyGlass Light" themes: navy pages and
+ *  cards, blue-white text, its blue accent, red and green) for Dark and Light, plus the website's
+ *  Midnight and Forest. Your accent color from Settings -> Appearance replaces the blue. */
 object JaceColors {
-    var bg by mutableStateOf(Color(0xFF111317)); private set
-    var bg2 by mutableStateOf(Color(0xFF16181D)); private set
-    var panel by mutableStateOf(Color(0xFF1C1F26)); private set
-    var text by mutableStateOf(Color(0xFFE6E8EC)); private set
-    var muted by mutableStateOf(Color(0xFF8B919C)); private set
-    var green by mutableStateOf(Color(0xFF3DDC84)); private set
-    var onGreen by mutableStateOf(Color(0xFF0B1A10)); private set
-    val red = Color(0xFFE0605A)
+    var bg by mutableStateOf(Color(0xFF11171C)); private set
+    var bg2 by mutableStateOf(Color(0xFF151C22)); private set
+    var panel by mutableStateOf(Color(0xFF1A2229)); private set
+    var text by mutableStateOf(Color(0xFFD5DBFF)); private set
+    var muted by mutableStateOf(Color(0xFF757883)); private set
+    var green by mutableStateOf(ONECLIENT_ACCENT); private set
+    var onGreen by mutableStateOf(Color.White); private set
+    val red = Color(0xFFFF4444)                 // Jace OneClient's danger
     val yellow = Color(0xFFE0B44A)
-    var gray by mutableStateOf(Color(0xFF6B717C)); private set
+    val online = Color(0xFF239A60)              // Jace OneClient's success
+    var gray by mutableStateOf(Color(0xFF5C6370)); private set
     var light by mutableStateOf(false); private set
 
     fun apply(theme: String, accent: Color) {
@@ -34,8 +36,8 @@ object JaceColors {
         when (theme) {
             "midnight" -> { bg = Color(0xFF000000); bg2 = Color(0xFF07080A); panel = Color(0xFF0E1013); text = Color(0xFFE6E8EC); muted = Color(0xFF8B919C); gray = Color(0xFF6B717C) }
             "forest" -> { bg = Color(0xFF0E1512); bg2 = Color(0xFF121B17); panel = Color(0xFF17221D); text = Color(0xFFE6E8EC); muted = Color(0xFF8EA398); gray = Color(0xFF6B717C) }
-            "light" -> { bg = Color(0xFFE9EBEF); bg2 = Color(0xFFF2F3F5); panel = Color(0xFFFFFFFF); text = Color(0xFF1D2127); muted = Color(0xFF5E6672); gray = Color(0xFF8A919B) }
-            else -> { bg = Color(0xFF111317); bg2 = Color(0xFF16181D); panel = Color(0xFF1C1F26); text = Color(0xFFE6E8EC); muted = Color(0xFF8B919C); gray = Color(0xFF6B717C) }
+            "light" -> { bg = Color(0xFFD0D7F3); bg2 = Color(0xFFD9E0F7); panel = Color(0xFFEBF2FF); text = Color(0xFF000000); muted = Color(0xFF4E5661); gray = Color(0xFF7A8290) }
+            else -> { bg = Color(0xFF11171C); bg2 = Color(0xFF151C22); panel = Color(0xFF1A2229); text = Color(0xFFD5DBFF); muted = Color(0xFF757883); gray = Color(0xFF5C6370) }
         }
         green = accent
         // readable text on the accent (dark on light accents, white on dark ones)
@@ -43,7 +45,10 @@ object JaceColors {
     }
 }
 
-val ACCENTS = listOf("#3ddc84", "#4f8fd6", "#b07cf0", "#e0605a", "#e0b44a", "#ef7fb4", "#3cc8d8", "#f08a3c")
+/** Jace OneClient's accent: the color when you haven't picked one. */
+val ONECLIENT_ACCENT = Color(0xFF2B4BFF)
+const val DEFAULT_ACCENT = "#2b4bff"
+val ACCENTS = listOf(DEFAULT_ACCENT, "#3ddc84", "#4f8fd6", "#b07cf0", "#e0605a", "#e0b44a", "#ef7fb4", "#3cc8d8", "#f08a3c")
 val THEMES = listOf("dark" to "Dark", "midnight" to "Midnight", "forest" to "Forest", "light" to "Light", "system" to "Match my phone")
 
 fun hexColor(hex: String?, fallback: Color = Color(0xFF3DDC84)): Color =
@@ -52,7 +57,7 @@ fun hexColor(hex: String?, fallback: Color = Color(0xFF3DDC84)): Color =
 fun Color.toHex(): String = "#%02x%02x%02x".format((red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())
 
 fun statusColor(status: String): Color = when (status) {
-    "online" -> JaceColors.green
+    "online" -> JaceColors.online
     "idle" -> JaceColors.yellow
     "dnd" -> JaceColors.red
     else -> JaceColors.gray
@@ -62,7 +67,7 @@ fun statusColor(status: String): Color = when (status) {
 fun JaceTheme(settings: Settings? = null, content: @Composable () -> Unit) {
     val system = isSystemInDarkTheme()
     val theme = when (val t = settings?.theme ?: "dark") { "system" -> if (system) "dark" else "light"; else -> t }
-    JaceColors.apply(theme, hexColor(settings?.accent))
+    JaceColors.apply(theme, hexColor(settings?.accent, ONECLIENT_ACCENT))
     val c = JaceColors
     val scheme = if (c.light) lightColorScheme(
         primary = c.green, onPrimary = c.onGreen, background = c.bg, onBackground = c.text, surface = c.panel, onSurface = c.text,

@@ -1,5 +1,12 @@
 # Jace Social phone app changelog
 
+## 2.1.0
+- **Poly+** (iPhone and Android): your Poly+ chats and friends (Polyfrost's, the ones in OneClient and Jace OneClient), at the top of Chats. Read and answer chats, message a Poly+ friend, accept or decline friend requests. Link Poly+ once in the Jace Social desktop app first: Jace Social never takes your Microsoft or Minecraft sign-in onto its server, so your computer does that part.
+- **Find people** (iPhone and Android): the magnifying glass in Chats searches by @handle, display name, Jace or Minecraft name, like the website. Add them or message them from the results.
+- **Report** (iPhone and Android): long-press someone else's message, or open a profile, to report it to Jace Social's staff, like on the website.
+- **iPhone looks like iOS**: Apple's own system backgrounds and text colors, so the Liquid Glass bars of iOS 26 sit on the standard backgrounds; it's built with Xcode 26 when that's there. Light and dark follow Settings → Appearance (or your phone).
+- **Android and older iPhones look like Jace OneClient**: its navy backgrounds and cards, blue-white text, its blue as the accent (until you pick another), and its green and red.
+
 ## 2.0.4
 - The sign-in screen says "By making an account, you agree to the Terms of Service and Privacy Policy", with links to Jace Social's Terms and privacy page (it also links to Jace's).
 

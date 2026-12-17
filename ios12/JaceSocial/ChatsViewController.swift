@@ -304,7 +304,7 @@ final class ServerViewController: UITableViewController {
         if ch.kind == "voice" {
             let inside = (detail?.voice ?? []).filter { $0.channel_id == ch.id }.count
             c.detailTextLabel?.text = inside > 0 ? "\(inside) in voice" : nil
-            c.detailTextLabel?.textColor = Theme.green
+            c.detailTextLabel?.textColor = Theme.online
         } else {
             c.detailTextLabel?.text = unread > 0 ? String(unread) : nil
             c.detailTextLabel?.textColor = Theme.red

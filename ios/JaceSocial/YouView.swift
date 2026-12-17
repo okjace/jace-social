@@ -28,7 +28,7 @@ struct YouView: View {
                         if !custom.isEmpty { Text(custom) }
                     }
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(JaceColor.bg)
+                    .rowBg()
                 }
             }
             Section {

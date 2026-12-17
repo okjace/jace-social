@@ -131,6 +131,9 @@ struct MainView: View {
         case .botActivity(let id, let server): BotActivityView(id: id, server: server)
         case .voice: VoiceRoomView()
         case .welcome: WelcomeView()
+        case .polyplus: PolyPlusView()
+        case .polyChat(let id, let title): PolyChatView(id: id, title: title)
+        case .findPeople: FindPeopleView()
         }
     }
 }
@@ -160,6 +163,17 @@ struct ChatsView: View {
         let muted = store.me?.prefs.muted ?? []
         List {
             if let e = store.error { Text(e).foregroundStyle(JaceColor.red) }
+            // Poly+ chats (Polyfrost's), linked in the desktop app: PolyPlusViews.swift
+            NavigationLink(value: Route.polyplus) {
+                HStack(spacing: 12) {
+                    Text("P+").bold().foregroundStyle(JaceColor.green).frame(width: 44, height: 44).background(JaceColor.panel, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Poly+").fontWeight(.semibold)
+                        Text("Your Poly+ friends and chats").font(.footnote).foregroundStyle(JaceColor.muted)
+                    }
+                }
+            }
+            .rowBg()
             if let f = store.friends {
                 if !f.incoming.isEmpty {
                     Section("Friend requests — \(f.incoming.count)") {
@@ -176,7 +190,7 @@ struct ChatsView: View {
                                 .accessibilityLabel("Decline")
                             }
                             .buttonStyle(.borderless)
-                            .listRowBackground(JaceColor.bg)
+                            .rowBg()
                         }
                     }
                 }
@@ -189,7 +203,7 @@ struct ChatsView: View {
                                     .foregroundStyle(JaceColor.muted)
                             }
                             .buttonStyle(.borderless)
-                            .listRowBackground(JaceColor.bg)
+                            .rowBg()
                         }
                     }
                 }
@@ -197,7 +211,7 @@ struct ChatsView: View {
                     Section("Group chats") {
                         ForEach(store.groups) { g in
                             NavigationLink(value: Route.chat(.channel(g.id), g.name)) { GroupRow(group: g, muted: muted.contains(g.id)) }
-                                .listRowBackground(JaceColor.bg)
+                                .rowBg()
                                 .contextMenu {
                                     Button { router.go(.group(g.id)) } label: { Label("Group settings", systemImage: "gear") }
                                     Button { toggleMute(g.id) } label: { Label(muted.contains(g.id) ? "Unmute" : "Mute", systemImage: "bell.slash") }
@@ -210,17 +224,17 @@ struct ChatsView: View {
                         NavigationLink(value: Route.chat(.direct(j.uuid), "Jace")) {
                             PersonRow(person: j, line: (j.unread ?? 0) > 0 ? "New message" : "Ask me anything about Jace Social")
                         }
-                        .listRowBackground(JaceColor.bg)
+                        .rowBg()
                     }
                     ForEach((f.others ?? []).sorted(by: dmOrder)) { p in
                         NavigationLink(value: Route.chat(.direct(p.uuid), p.shownName)) { PersonRow(person: p, line: "Not a friend") }
-                            .listRowBackground(JaceColor.bg)
+                            .rowBg()
                     }
                     ForEach(f.friends.sorted(by: dmOrder)) { p in
                         NavigationLink(value: Route.chat(.direct(p.uuid), p.shownName)) {
                             PersonRow(person: p, line: p.online ? describe(p) : "Offline")
                         }
-                        .listRowBackground(JaceColor.bg)
+                        .rowBg()
                         .contextMenu {
                             Button { router.go(.profile(p.uuid, nil)) } label: { Label("Profile", systemImage: "person") }
                             Button { store.calls.call(p.uuid, name: p.shownName) } label: { Label("Call", systemImage: "phone") }
@@ -238,6 +252,7 @@ struct ChatsView: View {
         .refreshable { await store.refreshAll() }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button { router.go(.findPeople) } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Find people")
                 Button { router.go(.newGroup) } label: { Image(systemName: "person.3") }.accessibilityLabel("New group chat")
                 Button { adding = true } label: { Image(systemName: "person.badge.plus") }.accessibilityLabel("Add friend")
             }
@@ -282,8 +297,6 @@ struct AddFriendView: View {
                 } footer: { Text("Their @handle, or their Minecraft username.") }
                 if let r = result { Text(r).foregroundStyle(failed ? JaceColor.red : JaceColor.green) }
             }
-            .scrollContentBackground(.hidden)
-            .background(JaceColor.bg)
             .navigationTitle("Add a friend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -355,7 +368,7 @@ struct ServersView: View {
                         if s.unread > 0 { UnreadBadge(n: s.unread) }
                     }
                 }
-                .listRowBackground(JaceColor.bg)
+                .rowBg()
             }
         }
         .jaceList()

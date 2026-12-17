@@ -67,7 +67,8 @@ struct ChatView: View {
                                        onDelete: { deleting = m },
                                        onPin: { on in Task { if await store.act({ try await $0.pin(m.id, on) }) { store.show(on ? "Pinned" : "Unpinned"); await loadNewest() } } },
                                        onReact: { e in Task { await react(m, e) } },
-                                       onProfile: { if let s = m.sender { router.go(.profile(s, nil)) } })
+                                       onProfile: { if let s = m.sender { router.go(.profile(s, nil)) } },
+                                       reportScope: isDirect ? "d" : "c")
                             .id(m.id)
                         }
                     }
@@ -401,6 +402,8 @@ struct MessageRow: View {
     let onPin: (Bool) -> Void
     let onReact: (String) -> Void
     let onProfile: () -> Void
+    var reportScope = "c"
+    @State private var reporting = false
 
     var body: some View {
         let compact = settings.compact == true
@@ -475,6 +478,12 @@ struct MessageRow: View {
                 if mine { Button { onEdit() } label: { Label("Edit", systemImage: "pencil") } }
                 if canDelete { Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") } }
                 if settings.developer == true { Button { UIPasteboard.general.string = String(message.id) } label: { Label("Copy message id", systemImage: "number") } }
+                if !mine && message.sender != "00000000000000000000000000000ace" {
+                    Button(role: .destructive) { reporting = true } label: { Label("Report", systemImage: "exclamationmark.bubble") }
+                }
+            }
+            .sheet(isPresented: $reporting) {
+                ReportView(what: "this message", target: ["scope": reportScope, "message_id": message.id]).environmentObject(store)
             }
         }
     }
