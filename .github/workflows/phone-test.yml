@@ -1,0 +1,15 @@
+# Test branch only (not for main): builds and tests the phone apps (native.yml) without releasing.
+name: Phone apps (test branch)
+
+on:
+  push:
+    branches: [phone-test-2.1.0]
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    uses: ./.github/workflows/native.yml
+    with:
+      release: false
