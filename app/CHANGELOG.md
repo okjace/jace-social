@@ -1,5 +1,8 @@
 # Jace Social desktop app changelog
 
+## 1.0.23
+- **Poly+ in Jace Social.** Link your Poly+ account (Polyfrost's friends and chat, the one in OneClient and Jace OneClient) from **Poly+** in the sidebar, then read and answer your Poly+ chats and friend requests in Jace Social, in the browser and on your phone too. You sign in with Microsoft in the app, and your computer proves your Minecraft account to Mojang itself: Jace Social only gets a Poly+ sign-in, never your Microsoft or Minecraft one.
+
 ## 1.0.22
 - **No more "Sign in as @you?" on Jace OS.** Jace turned off the way it worked (signing in to Jace apps with the computer's Jace account without asking). Sign in with **Sign in with Jace** instead: Jace now always asks whether to let Jace Social use your Jace account. The setting for it in Settings → Desktop app is gone too.
 

@@ -31,6 +31,7 @@ If both accounts already had friends or chats, linking merges them into one.
 ## Features
 
 - **Jace messages:** sign in with Jace and your Jace conversations show up here, and messages between Jace people are also saved to your Jace account (Settings → Accounts → Jace messages turns it off). See [Privacy](https://jace-social.vercel.app/privacy).
+- **Poly+:** link your Poly+ account (Polyfrost's friends and chat, used by OneClient and Jace OneClient) once from the desktop app, then read and answer your Poly+ chats and friend requests here, on the web and in the phone apps. Your computer proves your Minecraft account to Mojang itself; Jace Social keeps only the Poly+ sign-in, encrypted, never a Microsoft or Minecraft one.
 - **Friends:** add by @handle, Minecraft or Jace username, with requests, online status and unread counts.
 - **Direct messages and group chats:** up to 10 people per group, with a name, picture, and adding or removing people.
 - **Servers, like Discord:**
