@@ -101,6 +101,7 @@ export type Me = Person & {
   display_name: string | null; minecraft_linked: boolean; jace_linked: boolean; inbox: string;
   realtime: { url: string; key: string }; settings: Settings; onboarded: boolean;
   handle_change_at?: string | null;      // when the handle can change again (null: now)
+  cape_url?: string | null;              // your cape in Minecraft (Poly+ with Jace Social)
   jace_messages?: JaceMessages | null;   // Jace-linked people: syncing with their Jace messages
   jace_staff?: boolean;                  // runs the official Jace bot (signed in as it, or its owner)
   appeals?: "staff" | "reconnect" | "none";   // Jace ban appeals inbox (Jace Official's owner and admins)

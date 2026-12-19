@@ -212,6 +212,19 @@ export function SettingsModal({ me, onClose, onSaved, onSignOut, onError, initia
               </div>
               <span className="muted small grow">Animated GIF and WebP pictures and banners work too (up to 4 MB).</span>
             </div>
+            <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+              <div style={{ width: 72, height: 36, borderRadius: 6, background: me.cape_url ? `center / contain no-repeat url(${me.cape_url})` : "var(--bg-2, #0002)", imageRendering: "pixelated" }} />
+              <div style={{ display: "grid", gap: 6 }}>
+                <label className="btn small" style={{ textTransform: "none", color: "var(--text)", fontSize: 13 }}>
+                  {me.cape_url ? "Change cape" : "Add a Minecraft cape"}<input type="file" accept="image/png" hidden onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try { await api("/me/cape", { raw: file }); onSaved(await api<Me>("/me")); } catch (err) { onError((err as Error).message); }
+                  }} /></label>
+                {me.cape_url && <button className="btn small" onClick={async () => { await api("/me/cape", { method: "DELETE" }); onSaved(await api<Me>("/me")); }}>Remove cape</button>}
+              </div>
+              <span className="muted small grow">A cape texture (PNG, 64x32 or bigger HD). Friends with Jace Social and Poly+ see it on you in Minecraft.</span>
+            </div>
             <label>Display name<input value={f.display_name} maxLength={32} placeholder={me.minecraft_name ?? me.jace_name ?? ""}
               onChange={(e) => setF({ ...f, display_name: e.target.value })} /></label>
             <label>Handle

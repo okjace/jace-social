@@ -26,6 +26,7 @@ function own(p: Profile) {
     minecraft_linked: p.mc_linked !== false, jace_linked: !!p.jace_sub, jace_name: p.jace_name ?? null,
     inbox: p.inbox, realtime: { url: supabaseUrl(), key: process.env.SUPABASE_PUBLISHABLE_KEY },
     settings: p.settings ?? {}, onboarded: !!p.onboarded_at || !!p.is_bot,
+    cape_url: p.cape_url ?? null,                     // your Minecraft cape (lib/cosmetics.ts)
     handle_change_at: handleChangeAt(p),             // when you can change your handle again (null: now)
     moderation: ownModeration(p),                    // muted on Jace Social: until when and why (lib/moderation.ts)
   };
