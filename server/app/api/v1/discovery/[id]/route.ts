@@ -1,5 +1,5 @@
 // DELETE: take a server out of Server Discovery (the player who added it, or Jace).
-// PATCH {name?, address?, description?, popular?}: Jace changes a server (a Popular one, or any).
+// PATCH {name?, address?, description?, popular?}: Jace changes a server (a Featured one, or any; Featured is popular: true).
 import { body, handler } from "@/lib/server";
 import { editServer, removeServer, requireWho } from "@/lib/discovery";
 
