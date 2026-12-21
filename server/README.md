@@ -137,6 +137,23 @@ lobby. Its **server** calls `/api/v1/integrations/games/*` (`lib/gamesIntegratio
 - Errors are `{error, error_description?}` with the codes above, plus `invalid_request` (400),
   `not_friends` (403) and `rate_limited` (429).
 
+## Server Discovery (Jace OneClient)
+
+The **Server Discovery** list in Jace OneClient's in-game server list (the Jace Discovery mod in
+`okjace/jace-oneclient`, `mods/jace-discovery`). See `lib/discovery.ts`; test:
+`npx tsx scripts/test-discovery.mjs` (no database or network needed).
+
+- **What's in it:** popular servers picked by Jace (`POPULAR` in `lib/discovery.ts`), and servers
+  players add. Each player can list one server; the address must be a public server that answers
+  Minecraft's server list ping, and its name and description go through Jace's word rules.
+- **Reports:** one per player per server, 20 a day at most. The Minecraft player **okjacee** (and
+  anyone in `DISCOVERY_MODERATORS`, comma-separated names or ids) sees the reports in the game and
+  keeps the server or takes it out. A removed server's address can't be added again. The Jace bot
+  tells okjacee's Jace Social account about the 1st, 3rd and 10th report of a server.
+- **Who's who:** the game signs in like joining a server (`/auth/start`, Mojang's join,
+  `/discovery/sign-in`), which gives a token signed with the secret key. No Jace Social account is made.
+- **Where it's kept:** in the Jace bot's `bot_storage` (scope `server-discovery`), so no SQL to run.
+
 ## API (`/api/v1`, `Authorization: Bearer <token>`)
 
 | Method | Path | |

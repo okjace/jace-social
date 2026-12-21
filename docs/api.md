@@ -144,6 +144,34 @@ POST {action: "join" | "leave" | "state", muted?, deafened?, streaming?}
   state: mute/deafen/screen sharing, and the heartbeat (every ~20 s; gone after 45 s)
 methods: GET methods: POST 
 
+## /api/v1/discovery
+Server Discovery (Jace OneClient's server list, lib/discovery.ts).
+GET: the servers (with "Authorization: Bearer <discovery token>", also what's yours).
+POST {name, address, description}: add your server (it must answer a server list ping).
+methods: GET POST 
+
+## /api/v1/discovery/sign-in
+Sign in to Server Discovery the way joining a Minecraft server works: POST /api/v1/auth/start
+gives a server id, the game tells Mojang it joined it, then this asks Mojang (hasJoined).
+No Jace Social account is made: the answer is only a token saying who this player is.
+methods: POST 
+
+## /api/v1/discovery/reports
+Jace only: every reported server in Server Discovery and what players said about it.
+methods: GET 
+
+## /api/v1/discovery/[id]
+DELETE: take a server out of Server Discovery (the player who added it, or Jace).
+methods: DELETE 
+
+## /api/v1/discovery/[id]/report
+POST {reason, details}: report a server in Server Discovery (one report per player per server).
+methods: POST 
+
+## /api/v1/discovery/[id]/decision
+POST {choice: "keep" | "remove"}: Jace decides whether a reported server stays in Server Discovery.
+methods: POST 
+
 ## /api/v1/friends/respond
 POST {uuid, accept}: accept or decline an incoming friend request
 methods: POST 
