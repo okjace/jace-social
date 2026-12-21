@@ -148,6 +148,7 @@ methods: GET methods: POST
 Server Discovery (Jace OneClient's server list, lib/discovery.ts).
 GET: the servers (with "Authorization: Bearer <discovery token>", also what's yours).
 POST {name, address, description}: add your server (it must answer a server list ping).
+Jace can add more, as Popular ones unless he sends popular: false.
 methods: GET POST 
 
 ## /api/v1/discovery/sign-in
@@ -162,7 +163,8 @@ methods: GET
 
 ## /api/v1/discovery/[id]
 DELETE: take a server out of Server Discovery (the player who added it, or Jace).
-methods: DELETE 
+PATCH {name?, address?, description?, popular?}: Jace changes a server (a Popular one, or any).
+methods: DELETE PATCH 
 
 ## /api/v1/discovery/[id]/report
 POST {reason, details}: report a server in Server Discovery (one report per player per server).

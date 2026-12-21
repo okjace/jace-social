@@ -237,6 +237,45 @@ assert.equal(r.data.server.popular, true);
 assert.equal(r.data.server.by, "Jace");
 assert.equal((await call(list, "POST", jace, { body: { name: "Jace Pick 2", address: "pick2.jace.net" } })).status, 200, "Jace has no limit");
 
+// Jace edits Popular servers: name, address, description, Popular or not; nobody else can
+assert.equal((await call(one, "PATCH", steve, { id: "hypixel", body: { name: "Hacked" } })).status, 403);
+assert.equal((await call(one, "PATCH", null, { id: "hypixel", body: { name: "Hacked" } })).status, 401);
+r = await call(one, "PATCH", jace, { id: "hypixel", body: { name: "Hypixel Network", description: "Minigames!" } });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await call(list, "GET", null);
+let hy = r.data.servers.find((s) => s.id === "hypixel");
+assert.equal(hy.name, "Hypixel Network");
+assert.equal(hy.description, "Minigames!");
+assert.equal(hy.address, "mc.hypixel.net");
+assert.equal(hy.popular, true);
+assert.equal((await call(one, "PATCH", jace, { id: "hypixel", body: { address: "down.hypixel.net" } })).status, 400, "new address must answer");
+assert.equal((await call(one, "PATCH", jace, { id: "hypixel", body: { address: "play.wynncraft.com" } })).status, 409, "another server's address");
+assert.equal((await call(one, "PATCH", jace, { id: "hypixel", body: { name: "x" } })).status, 400);
+assert.equal((await call(one, "PATCH", jace, { id: "hypixel", body: { popular: "yes" } })).status, 400);
+r = await call(one, "PATCH", jace, { id: "hypixel", body: { address: "hypixel.net" } });
+assert.equal(r.status, 200);
+assert.equal((await call(list, "GET", null)).data.servers.find((s) => s.id === "hypixel").address, "hypixel.net");
+// a player's server made Popular, and a Popular one moved to From players
+r = await call(list, "GET", null);
+const alexNow = r.data.servers.find((s) => s.by === "Alex");
+assert.equal((await call(one, "PATCH", jace, { id: alexNow.id, body: { popular: true } })).status, 200);
+assert.equal((await call(one, "PATCH", jace, { id: "opblocks", body: { popular: false } })).status, 200);
+r = await call(list, "GET", null);
+assert.equal(r.data.servers.find((s) => s.id === alexNow.id).popular, true);
+assert.equal(r.data.servers.find((s) => s.id === "opblocks").popular, false);
+assert.equal((await call(list, "GET", alex)).data.you.listed, alexNow.id, "still Alex's own");
+// Jace adds one straight to From players; he sees what's taken out and can put it back
+r = await call(list, "POST", jace, { body: { name: "Not popular", address: "plain.jace.net", popular: false } });
+assert.equal(r.data.server.popular, false);
+r = await call(list, "GET", jace);
+assert.ok(r.data.removed.some((s) => s.id === "minemen"));
+assert.equal((await call(list, "GET", steve)).data.removed, undefined);
+assert.equal((await call(one, "PATCH", jace, { id: "minemen", body: { name: "Minemen" } })).status, 404, "put it back first");
+assert.equal((await call(decisionRoute, "POST", jace, { id: "minemen", body: { choice: "keep" } })).status, 200);
+r = await call(list, "GET", jace);
+assert.ok(r.data.servers.some((s) => s.id === "minemen" && s.popular));
+assert.ok(!r.data.removed.some((s) => s.id === "minemen"));
+
 console.log("api: ok");
 mc.close(); rest.close();
 console.log("Server Discovery: all passed");

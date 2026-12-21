@@ -29,7 +29,7 @@ export const network = { resolve, ping };
 export type Server = {
   id: string; name: string; address: string; description: string;
   popular: boolean; by: string | null; by_uuid?: string | null; added_at: string;
-  status: "listed" | "removed"; kept_at?: string | null; removed_at?: string | null;
+  status: "listed" | "removed"; kept_at?: string | null; removed_at?: string | null; edited_at?: string | null;
 };
 type Override = Partial<Server> & { id: string };
 export type Report = { server: string; uuid: string; name: string; reason: Reason; details: string; at: string };
@@ -168,7 +168,10 @@ export async function listFor(w: Who | null) {
       listed: mine && servers.some((s) => s.id === mine.id) ? mine.id : null,
       reported: mod ? [] : myReports,
     } : null,
-    ...(mod ? { open_reports: new Set(open.map((r) => r.server)).size } : {}),
+    ...(mod ? {
+      open_reports: new Set(open.map((r) => r.server)).size,
+      removed: (await allServers()).filter((s) => s.status === "removed").map((s) => shown(s, null)),
+    } : {}),
   };
 }
 
@@ -180,8 +183,9 @@ async function checkWords(name: string, description: string) {
   if (bad) throw new ApiError(400, bad.message.replace("on Jace Social", "in Server Discovery"));
 }
 
-export async function addServer(w: Who, input: { name?: unknown; address?: unknown; description?: unknown }) {
+export async function addServer(w: Who, input: { name?: unknown; address?: unknown; description?: unknown; popular?: unknown }) {
   const mod = isModerator(w);
+  const popular = mod && input.popular !== false;
   const name = cleanLine(input.name, 2, 40);
   if (!name) throw new ApiError(400, "Give the server a name (2 to 40 letters)");
   const description = cleanLine(input.description ?? "", 0, 200);
@@ -207,12 +211,46 @@ export async function addServer(w: Who, input: { name?: unknown; address?: unkno
 
   const s: Server = {
     id: same?.id ?? randomBytes(6).toString("hex").slice(0, 10).replace(/^\d/, "s"),
-    name, address: addr.text, description, popular: mod, by: mod ? "Jace" : w.name, by_uuid: w.uuid,
+    name, address: addr.text, description, popular, by: mod ? "Jace" : w.name, by_uuid: w.uuid,
     added_at: new Date().toISOString(), status: "listed",
   };
   await put(`srv:${s.id}`, s);
   if (!mod) await put(`own:${w.uuid}`, { id: s.id });
   return { server: shown(s, null), status };
+}
+
+/**
+ * Jace's edit of any listed server: its name, address, description, and whether it's Popular.
+ * A new address must answer a server list ping, like a new server.
+ */
+export async function editServer(w: Who, id: string, input: { name?: unknown; address?: unknown; description?: unknown; popular?: unknown }) {
+  if (!isModerator(w)) throw new ApiError(403, "Only Jace can change servers");
+  const s = await server(id);
+  const name = input.name === undefined ? s.name : cleanLine(input.name, 2, 40);
+  if (!name) throw new ApiError(400, "Give the server a name (2 to 40 letters)");
+  const description = input.description === undefined ? s.description : cleanLine(input.description ?? "", 0, 200);
+  if (description === null) throw new ApiError(400, "The description can be 200 letters at most");
+  if (input.popular !== undefined && typeof input.popular !== "boolean") throw new ApiError(400, "popular is true or false");
+  const popular = input.popular === undefined ? s.popular : input.popular;
+  let address = s.address;
+  if (input.address !== undefined) {
+    const addr = parseAddress(input.address);
+    if (!addr) throw new ApiError(400, "That isn't a server address. It looks like play.example.com or play.example.com:25566");
+    if (addr.text !== parseAddress(s.address)?.text) {
+      const same = (await allServers()).find((x) => x.id !== id && parseAddress(x.address)?.text === addr.text);
+      if (same?.status === "listed") throw new ApiError(409, `${same.name} is already in Server Discovery`);
+      if (same) throw new ApiError(409, `${same.name} has that address and was taken out. Put it back instead.`);
+      const where = await network.resolve(addr);
+      if (!where) throw new ApiError(400, `Can't find ${addr.text}. Check the address (it has to be a public server).`);
+      if (!(await network.ping(where)).online) throw new ApiError(400, `${addr.text} didn't answer. Make sure the server is on, then try again.`);
+    }
+    address = addr.text;
+  }
+  await checkWords(name, description);
+  const saved = (await getValue<Override>(`srv:${id}`)) ?? { id };
+  const changed: Override = { ...saved, id, name, address, description, popular, edited_at: new Date().toISOString() };
+  await put(`srv:${id}`, changed);
+  return { server: shown({ ...s, ...changed } as Server, null) };
 }
 
 /** Take a server out: its own player can, and Jace can (any of them). */
