@@ -3,12 +3,14 @@
 // (the Scratch-style editor below) or write them in JavaScript (run on Jace Social's server),
 // and see everything a bot did (its activity log).
 import { useEffect, useRef, useState } from "react";
+import { DiscoveryListing } from "./DiscoveryListing";
 import { api, type Person } from "@/lib/client";
 import { rememberAccount, switchAccount } from "@/lib/accounts";
 import { compile, darkTheme, defineBlocks, STARTER, TOOLBOX } from "@/lib/botblocks";
 import { Avatar, Modal } from "./ui";
 
-export type Bot = Person & { bot_public: boolean; bot_enabled: boolean; has_program: boolean; has_code?: boolean };
+export type Bot = Person & { bot_public: boolean; bot_enabled: boolean; has_program: boolean; has_code?: boolean;
+  bot_discovery?: "off" | "listed" | "removed"; bot_summary?: string | null; bot_tags?: string[]; bot_verified?: boolean };
 type Err = (m: string) => void;
 
 export function MyBots({ onError }: { onError: Err }) {
@@ -92,6 +94,11 @@ export function MyBots({ onError }: { onError: Err }) {
             try { await api(`/bots/${b.uuid}`, { method: "DELETE" }); await load(); } catch (e) { onError((e as Error).message); }
           }}>Delete</button>
         </div>
+        <details className="bot-discovery">
+          <summary><b>🧭 Show in Discovery</b> <span className="muted small">{b.bot_discovery === "listed" ? "· listed" : b.bot_discovery === "removed" ? "· removed by Jace staff" : ""}</span></summary>
+          <DiscoveryListing what="bot" id={b.uuid} onError={onError} onChanged={() => void load()}
+            start={{ discovery: b.bot_discovery ?? "off", summary: b.bot_summary ?? "", tags: b.bot_tags ?? [], verified: b.bot_verified }} />
+        </details>
       </div>
     ))}
     {activity && <BotActivity bot={activity} onClose={() => setActivity(null)} />}

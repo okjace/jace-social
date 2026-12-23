@@ -6,10 +6,12 @@ import { useEffect, useState } from "react";
 import { api, type Me, type Onboarding, type Person, type Role, type ServerDetail } from "@/lib/client";
 import { ALL, has, P, PERMISSION_INFO } from "@/lib/permbits";
 import { ACCENTS } from "@/lib/theme";
+import { DiscoveryListing } from "./DiscoveryListing";
+import { AppsTab } from "./ServerApps";
 import { Avatar, Modal } from "./ui";
 
 type Err = (m: string) => void;
-type Tab = "overview" | "roles" | "members" | "invites" | "onboarding" | "bans" | "bots";
+type Tab = "overview" | "roles" | "members" | "invites" | "onboarding" | "discovery" | "apps" | "bans" | "bots";
 
 export const inviteLink = (code: string) => `${typeof location !== "undefined" ? location.origin : "https://social.jace.company"}/${code}`;
 
@@ -23,6 +25,8 @@ export function ServerSettings({ detail, me, onClose, onChanged, onLeft, onError
     ["members", "Members", has(perms, P.KICK) || has(perms, P.BAN) || has(perms, P.MANAGE_ROLES) || has(perms, P.MANAGE_NICKS) || has(perms, P.TIMEOUT)],
     ["invites", "Invites", has(perms, P.INVITE) || has(perms, P.MANAGE_SERVER)],
     ["onboarding", "Onboarding", has(perms, P.MANAGE_SERVER)],
+    ["discovery", "Discovery", has(perms, P.MANAGE_SERVER)],
+    ["apps", "Apps", has(perms, P.MANAGE_SERVER)],
     ["bans", "Bans", has(perms, P.BAN)],
     ["bots", "Bots", has(perms, P.MANAGE_BOTS)],
   ];
@@ -56,6 +60,9 @@ export function ServerSettings({ detail, me, onClose, onChanged, onLeft, onError
           {tab === "members" && <MembersTab detail={detail} me={me} run={run} />}
           {tab === "invites" && <InvitesTab detail={detail} run={run} onError={onError} />}
           {tab === "onboarding" && <OnboardingTab detail={detail} run={run} />}
+          {tab === "discovery" && <><h2>Discovery</h2><p className="muted" style={{ margin: 0 }}>Let anyone find and join {detail.server.name} from 🧭 Discover.</p>
+            <DiscoveryListing what="server" id={sid} onError={onError} /></>}
+          {tab === "apps" && <AppsTab sid={sid} onError={onError} />}
           {tab === "bans" && <BansTab detail={detail} run={run} onError={onError} />}
           {tab === "bots" && <BotsTab detail={detail} run={run} onError={onError} />}
         </div>

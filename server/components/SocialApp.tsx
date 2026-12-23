@@ -4,6 +4,7 @@
 // notifications and updates).
 import { Reports, ReportModal, type ReportTarget } from "./Moderation";
 import { Forum } from "./Forum";
+import { Discover } from "./Discover";
 import { NewChannelModal } from "./NewChannel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -45,6 +46,7 @@ type View =
   | { kind: "server"; id: string; channel?: string }
   | { kind: "appeals"; user: string | null }
   | { kind: "reports" }
+  | { kind: "discover" }
   | { kind: "broadcast" }
   | { kind: "lookup" }
   | { kind: "polyplus" };
@@ -541,6 +543,8 @@ function Main({ me, setMe, signOut, inviteCode }: {
           </button>
         ))}
         <button className="rail-item rail-add" title="Create or join a server" onClick={() => setModal({ kind: "server" })}>+</button>
+        <button className={`rail-item rail-discover${view.kind === "discover" ? " active" : ""}`} title="Discover servers, bots and apps"
+          onClick={() => go({ kind: "discover" })}>🧭</button>
         <UpdateButton />
         <MobileUpdate />
       </nav>
@@ -705,6 +709,8 @@ function Main({ me, setMe, signOut, inviteCode }: {
       {/* main */}
       <main className="main">
         {view.kind === "polyplus" && <PolyPlus state={poly} onState={setPoly} onError={err} back={() => setMobileMain(false)} onUnread={setPolyUnread} />}
+        {view.kind === "discover" && <Discover servers={servers} onError={err} onOpenProfile={(u) => setProfile(u)} back={() => setMobileMain(false)}
+          onOpenServer={(id) => { void loadServers(); void openServer(id); }} />}
         {view.kind === "lookup" && <FindPeople onOpen={(uuid) => setProfile(uuid)} back={() => setMobileMain(false)} />}
         {view.kind === "broadcast" && me.jace_staff && <>
           <div className="main-head"><button className="icon-btn mobile-only" onClick={() => setMobileMain(false)}>‹</button>

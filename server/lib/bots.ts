@@ -345,6 +345,11 @@ export function ownBot(b: Profile) {
   return {
     ...publicProfile(b), bot_public: !!b.bot_public, bot_enabled: b.bot_enabled !== false,
     bot_commands: b.bot_commands ?? [], has_program: !!b.bot_program, has_code: !!b.bot_code,
+    // Discovery (lib/socialDiscovery.ts; 023_discovery.sql)
+    bot_discovery: (b as Profile & { bot_discovery?: string }).bot_discovery ?? "off",
+    bot_summary: (b as Profile & { bot_summary?: string | null }).bot_summary ?? null,
+    bot_tags: (b as Profile & { bot_tags?: string[] }).bot_tags ?? [],
+    bot_verified: !!(b as Profile & { bot_verified?: boolean }).bot_verified,
   };
 }
 
