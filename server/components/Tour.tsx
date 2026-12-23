@@ -131,6 +131,8 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
   const [sent, setSent] = useState<string[]>([]);
   const [joining, setJoining] = useState(false);
   const [joined, setJoined] = useState<string | null>(null);   // the official server, joined here: opened when the tour ends
+  // what to open when the tour ends (the buttons in the steps pick it and the tour carries on)
+  const [then, setThen] = useState<"discover" | "create" | null>(null);
   // the look picked before signing in becomes yours
   useEffect(() => {
     const look = pendingLook();
@@ -140,7 +142,10 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   async function finish() {
     try { if (!me.onboarded) onSaved(await api<Me>("/me", { method: "PATCH", body: { onboarded: true } })); } catch { /* fine */ }
-    if (joined) onOpenServer(joined); else onDone();
+    if (then === "discover") onDiscover();
+    else if (then === "create") onCreateServer();
+    else if (joined) onOpenServer(joined);
+    else onDone();
   }
   async function next() {
     if (step === 0 && name.trim() !== (me.display_name ?? "")) {
@@ -181,13 +186,15 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
         <p>The official server: news, help, ideas, showcases - and lots of people to meet.</p>
         <div className="tour-row">
           <button className="btn primary" disabled={joining || !!joined} onClick={() => void joinOfficial()}>{joined ? "✓ Joined" : joining ? "Joining…" : "Join Jace Social"}</button>
-          <button className="btn" onClick={() => { void finish(); onCreateServer(); }}>Make my own server</button>
+          <button className={`btn${then === "create" ? " primary" : ""}`} onClick={() => { setThen(then === "create" ? null : "create"); if (then !== "create") setStep(step + 1); }}>
+            {then === "create" ? "✓ Making a server after the tour" : "Make my own server"}</button>
         </div></div></div>}
       {step === 3 && <div className="tour-pane"><ArtMinecraft /><div><h2>Explore and customise</h2>
         <p><b>🧭 Discover</b> (in the server list) finds servers, bots and apps like the Minecraft Chat Bridge. <b>Settings → Appearance</b> has the Theme Store and an editor for every colour, corner and layout.</p>
-        <div className="tour-row"><button className="btn" onClick={() => { void finish(); onDiscover(); }}>Open Discover</button></div></div></div>}
+        <div className="tour-row"><button className={`btn${then === "discover" ? " primary" : ""}`} onClick={() => { setThen(then === "discover" ? null : "discover"); if (then !== "discover") setStep(step + 1); }}>
+          {then === "discover" ? "✓ Opening Discover after the tour" : "Open Discover"}</button></div></div></div>}
       {step === 4 && <div className="tour-hero"><ArtDone /><h1>You&apos;re all set!</h1>
-        <p>{joined ? "Next: the Jace Social server - say hi 👋" : "Have fun - and say hi in the Jace Social server 👋"}</p></div>}
+        <p>{then === "discover" ? "Next: 🧭 Discover - find servers, bots and apps." : then === "create" ? "Next: making your own server." : joined ? "Next: the Jace Social server - say hi 👋" : "Have fun - and say hi in the Jace Social server 👋"}</p></div>}
     </TourFrame>
   );
 }
