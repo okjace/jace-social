@@ -22,6 +22,20 @@ Building: only on GitHub (the "native" part of Build and release). The iPhone ap
 is only ever built on GitHub's macOS runners. CI starts each app (Android emulator, iOS simulator),
 takes screenshots and uploads them, which is how screens get checked.
 
+## The iPhone app is a Swift package (`ios/JaceSocialKit`)
+
+Since December 2026 all of the iPhone app is the **JaceSocialKit** Swift package
+(`ios/JaceSocialKit/Sources/JaceSocialKit`; its `Package.swift` is at the repository's root, because
+SwiftPM only looks there when another app adds the package from GitHub). `ios/JaceSocial/` is only
+the app around it (`JaceSocialRootView(host: .standalone)`), with its icon and Info.plist settings.
+The same package is "Jace Social" inside Jace for iPhone (github.com/okjace/jace-ios), which shows it
+with `JaceSocialHost.embedded(...)`: its own Keychain item, URL scheme and "Continue as @name" sign-in.
+
+The look is Liquid Glass (iOS 26) made to match the website's glass + glow: `Glass.swift` has the
+glows (`JaceBackdrop`), frosted panels and the glass helpers, which fall back to materials on iOS 16-25
+and when built with an Xcode older than 26. Its tests (`ios/JaceSocialKit/Tests`) run in native.yml's
+`ios-kit` job; pull requests that touch the iPhone app run `ios-check.yml` (never releases).
+
 The one exception to "native": the block bot editor is Blockly (JavaScript, no native version),
 so it opens as a web page inside the app.
 

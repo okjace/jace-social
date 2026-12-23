@@ -46,7 +46,10 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let e = error { Text(e).font(.footnote).foregroundStyle(JaceColor.red).padding(.horizontal) }
+            if let e = error {
+                Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(JaceColor.red)
+                    .padding(.horizontal, 14).padding(.vertical, 8).jaceGlassCapsule().padding(.top, 6)
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -54,7 +57,11 @@ struct ChatView: View {
                             ProgressView().frame(maxWidth: .infinity).padding().task { await loadOlder() }
                         }
                         if loaded && messages.isEmpty {
-                            Text("No messages yet - say hi!").foregroundStyle(JaceColor.muted).padding(24)
+                            VStack(spacing: 10) {
+                                Image(systemName: "hand.wave.fill").font(.system(size: 40)).foregroundStyle(JaceColor.green)
+                                Text("No messages yet - say hi!").font(.headline)
+                            }
+                            .frame(maxWidth: .infinity).padding(28).jacePanel(24).padding(24)
                         }
                         ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                             let prev = i > 0 ? messages[i - 1] : nil
@@ -74,12 +81,20 @@ struct ChatView: View {
                     }
                     .padding(.vertical, 8)
                 }
-                .onChange(of: messages.last?.id) { id in if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } } }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: messages.last?.id) { id in if let id { withAnimation(.jaceSmooth) { proxy.scrollTo(id, anchor: .bottom) } } }
+                .onChange(of: focused) { f in if f, let id = messages.last?.id { withAnimation(.jaceSmooth) { proxy.scrollTo(id, anchor: .bottom) } } }
             }
-            suggestionsList
-            composer
         }
-        .background(JaceColor.bg)
+        // the composer floats over the messages (Liquid Glass), like Messages on iOS 26
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 6) {
+                suggestionsList
+                composer
+            }
+        }
+        .background(JaceBackdrop())
+        .jaceSoftEdges()
         .environment(\.openURL, OpenURLAction { url in store.open(url); return .handled })
         .navigationTitle(group?.name ?? title)
         .navigationBarTitleDisplayMode(.inline)
@@ -213,71 +228,102 @@ struct ChatView: View {
                 }
             }
             .frame(maxHeight: 200)
-            .background(JaceColor.bg2)
+            .fixedSize(horizontal: false, vertical: true)
+            .jaceGlassCard(20)
+            .padding(.horizontal, 12)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if text == "/" && commands.isEmpty && !isDirect {
-            Text("No commands here yet. Add a bot like Jace: server menu → Server settings → Bots").font(.footnote).foregroundStyle(JaceColor.muted).padding(8)
+            Text("No commands here yet. Add a bot like Jace: server menu → Server settings → Bots").font(.footnote).foregroundStyle(JaceColor.muted)
+                .padding(12).jaceGlassCard(18).padding(.horizontal, 12)
         }
     }
 
+    private var canSend: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || uploads.contains { $0.att != nil }
+    }
+
     private var composer: some View {
-        VStack(spacing: 0) {
-            if let banner = editing.map({ _ in "Editing your message" }) ?? replyTo.map({ "Replying to \(who($0.sender)?.shownName ?? "someone")" }) {
-                HStack {
-                    Text(banner).font(.footnote).foregroundStyle(JaceColor.muted)
-                    Spacer()
-                    Button { replyTo = nil; if editing != nil { editing = nil; text = "" } } label: { Image(systemName: "xmark") }
+        GlassGroup(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let banner = editing.map({ _ in "Editing your message" }) ?? replyTo.map({ "Replying to \(who($0.sender)?.shownName ?? "someone")" }) {
+                    HStack(spacing: 8) {
+                        Image(systemName: editing != nil ? "pencil" : "arrowshape.turn.up.left.fill").foregroundStyle(JaceColor.green)
+                        Text(banner).font(.footnote.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Button { replyTo = nil; if editing != nil { editing = nil; text = "" } } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(JaceColor.muted)
+                        }
                         .accessibilityLabel("Cancel")
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .jaceGlassCapsule()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .padding(.horizontal).padding(.vertical, 6).background(JaceColor.panel)
-            }
-            if !uploads.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack {
-                        ForEach(uploads) { u in
-                            HStack(spacing: 4) {
-                                Image(systemName: u.image ? "photo" : "paperclip")
-                                Text(u.name).lineLimit(1)
-                                if u.att == nil { ProgressView().scaleEffect(0.7) }
-                                else { Button { uploads.removeAll { $0.id == u.id } } label: { Image(systemName: "xmark") } }
+                if !uploads.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(uploads) { u in
+                                HStack(spacing: 6) {
+                                    Image(systemName: u.image ? "photo" : "paperclip")
+                                    Text(u.name).lineLimit(1)
+                                    if u.att == nil { ProgressView().scaleEffect(0.7) }
+                                    else { Button { uploads.removeAll { $0.id == u.id } } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Remove \(u.name)") }
+                                }
+                                .font(.footnote).padding(.horizontal, 12).padding(.vertical, 8).jaceGlassCapsule()
                             }
-                            .font(.footnote).padding(.horizontal, 10).padding(.vertical, 6).background(JaceColor.panel, in: Capsule())
+                        }
+                        .padding(.horizontal, 2)
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 10) {
+                    if editing == nil {
+                        Menu {
+                            PhotosPicker(selection: $photoItems, maxSelectionCount: 10, matching: .images) { Label("Photos", systemImage: "photo") }
+                            Button { importing = true } label: { Label("Files", systemImage: "doc") }
+                        } label: {
+                            Image(systemName: "plus").font(.system(size: 19, weight: .semibold)).foregroundStyle(JaceColor.text)
+                                .frame(width: 46, height: 46).contentShape(Circle())
+                        }
+                        .jaceGlass(Circle(), interactive: true)
+                        .accessibilityLabel("Attach files")
+                    }
+                    let field = SwiftUI.Group {
+                        if settings.send_on_enter != false {
+                            TextField("Message \(group?.name ?? title)", text: $text).submitLabel(.send).onSubmit { Task { await send() } }
+                        } else {
+                            TextField("Message \(group?.name ?? title)", text: $text, axis: .vertical).lineLimit(1...6)
                         }
                     }
-                    .padding(.horizontal, 8)
-                }
-                .padding(.top, 6)
-            }
-            HStack(alignment: .bottom, spacing: 8) {
-                if editing == nil {
-                    Menu {
-                        PhotosPicker(selection: $photoItems, maxSelectionCount: 10, matching: .images) { Label("Photos", systemImage: "photo") }
-                        Button { importing = true } label: { Label("Files", systemImage: "doc") }
-                    } label: { Image(systemName: "plus.circle").font(.system(size: 26)).foregroundStyle(JaceColor.muted) }
-                    .accessibilityLabel("Attach files")
-                }
-                let field = SwiftUI.Group {
-                    if settings.send_on_enter != false {
-                        TextField("Message \(group?.name ?? title)", text: $text).submitLabel(.send).onSubmit { Task { await send() } }
-                    } else {
-                        TextField("Message \(group?.name ?? title)", text: $text, axis: .vertical).lineLimit(1...6)
-                    }
-                }
-                field
-                    .focused($focused)
-                    .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(JaceColor.panel, in: RoundedRectangle(cornerRadius: 20))
-                    .onChange(of: text) { t in
-                        if !t.trimmingCharacters(in: .whitespaces).isEmpty && Date().timeIntervalSince(lastTyping) > 4 {
-                            lastTyping = Date()
-                            Task { await api.typing(target) }
+                    field
+                        .focused($focused)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .frame(minHeight: 46)
+                        .jaceGlass(RoundedRectangle(cornerRadius: 23, style: .continuous))
+                        .onChange(of: text) { t in
+                            if !t.trimmingCharacters(in: .whitespaces).isEmpty && Date().timeIntervalSince(lastTyping) > 4 {
+                                lastTyping = Date()
+                                Task { await api.typing(target) }
+                            }
                         }
+                    if canSend {
+                        Button { Task { await send() } } label: {
+                            Image(systemName: editing != nil ? "checkmark" : "arrow.up").font(.system(size: 19, weight: .bold))
+                                .foregroundStyle(JaceColor.onGreen).frame(width: 46, height: 46).contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .jaceGlass(Circle(), tint: JaceColor.green, interactive: true)
+                        .accessibilityLabel(editing != nil ? "Save" : "Send")
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                     }
-                Button { Task { await send() } } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)) }
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !uploads.contains { $0.att != nil })
-                    .accessibilityLabel("Send")
+                }
             }
-            .padding(8)
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: canSend)
+        .animation(.jaceSmooth, value: replyTo?.id)
+        .animation(.jaceSmooth, value: editing?.id)
     }
 
     func who(_ uuid: String?) -> Person? { uuid.flatMap { people[$0] ?? store.person($0) } }
@@ -448,7 +494,9 @@ struct MessageRow: View {
                                             .frame(maxWidth: 240, maxHeight: 180).clipShape(RoundedRectangle(cornerRadius: 6))
                                     }
                                 }
-                                .padding(10).background(JaceColor.panel, in: RoundedRectangle(cornerRadius: 8))
+                                .padding(12)
+                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(alignment: .leading) { Capsule().fill(JaceColor.green).frame(width: 3).padding(.vertical, 10) }
                                 .onTapGesture { if let u = URL(string: e.url) { store.open(u) } }
                             }
                         }
@@ -457,9 +505,9 @@ struct MessageRow: View {
                         HStack(spacing: 4) {
                             ForEach(rs, id: \.emoji) { r in
                                 Button { onReact(r.emoji) } label: { Text("\(r.emoji) \(r.count)").font(.footnote) }
-                                    .padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(r.me ? JaceColor.green.opacity(0.18) : JaceColor.panel, in: RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(r.me ? JaceColor.green : .clear))
+                                    .padding(.horizontal, 9).padding(.vertical, 4)
+                                    .background(r.me ? AnyShapeStyle(JaceColor.green.opacity(0.22)) : AnyShapeStyle(Material.thinMaterial), in: Capsule())
+                                    .overlay(Capsule().stroke(r.me ? JaceColor.green : Color.primary.opacity(0.08)))
                                     .buttonStyle(.plain)
                             }
                         }
@@ -468,7 +516,8 @@ struct MessageRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).padding(.top, grouped || compact ? 1 : 10).padding(.bottom, 1)
-            .background(pinged ? JaceColor.yellow.opacity(0.12) : .clear)
+            .background(pinged ? JaceColor.yellow.opacity(0.14) : .clear)
+            .overlay(alignment: .leading) { if pinged { Rectangle().fill(JaceColor.yellow).frame(width: 3) } }
             .contentShape(Rectangle())
             .contextMenu {
                 ControlGroup { ForEach(quickReactions, id: \.self) { e in Button(e) { onReact(e) } } }
@@ -502,7 +551,7 @@ struct AttachmentView: View {
                     JaceColor.panel
                 }
                 .frame(maxWidth: 260, maxHeight: 260)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .onTapGesture { UIApplication.shared.open(u) }
             } else {
                 Button("📎 \(attachment.name) (\((attachment.size ?? 0) / 1024) KB)") { UIApplication.shared.open(u) }

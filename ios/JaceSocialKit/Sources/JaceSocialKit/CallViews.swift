@@ -1,23 +1,28 @@
 import SwiftUI
 import WebRTC
 
-/// A round button for calls.
+/// A round glass button for calls (red to hang up, filled when it's on).
 struct CallButton: View {
     let icon: String
     let label: String
     var on = false
     var danger = false
+    var accept = false
     let tap: () -> Void
     var body: some View {
-        Button(action: tap) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.title2).frame(width: 58, height: 58)
-                    .background(danger ? JaceColor.red : on ? JaceColor.text : JaceColor.panel, in: Circle())
-                    .foregroundStyle(danger ? .white : on ? JaceColor.bg : JaceColor.text)
-                Text(label).font(.caption2).foregroundStyle(JaceColor.muted)
+        VStack(spacing: 6) {
+            Button(action: tap) {
+                Image(systemName: icon).font(.title2.weight(.semibold))
+                    .foregroundStyle(danger || accept ? .white : on ? Color.black : JaceColor.text)
+                    .frame(width: 62, height: 62)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .jaceGlass(Circle(), tint: danger ? JaceColor.red : accept ? Color(uiColor: .systemGreen) : on ? Color.white.opacity(0.9) : nil, interactive: true)
+            .accessibilityLabel(label)
+            Text(label).font(.caption).foregroundStyle(JaceColor.muted)
         }
-        .buttonStyle(.plain)
+        .animation(.jaceSmooth, value: on)
     }
 }
 
@@ -26,13 +31,21 @@ struct CallView: View {
     @EnvironmentObject var store: Store
     let minimize: () -> Void
     @State private var now = Date()
+    @State private var ringing = false
     let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let c = store.calls.info
         let peer = store.person(c.peer) ?? Person(uuid: c.peer, name: c.peerName)
         VStack(spacing: 16) {
-            HStack { if c.state == "in-call" { Button("⌄ Back to the app", action: minimize) }; Spacer() }.padding(.horizontal)
+            HStack {
+                if c.state == "in-call" {
+                    Button(action: minimize) { Label("Back to the app", systemImage: "chevron.down").font(.subheadline.weight(.semibold)) }
+                        .jaceGlassButton()
+                }
+                Spacer()
+            }
+            .padding(.horizontal)
             if let remote = c.remoteScreen ?? c.remoteCamera {
                 ZStack(alignment: .topTrailing) {
                     VideoView(track: remote).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,19 +57,23 @@ struct CallView: View {
                 }
             } else {
                 Spacer()
-                Avatar(person: peer, size: 120)
-                Text(c.peerName).font(.title2.bold())
+                Avatar(person: peer, size: 128)
+                    .padding(8)
+                    .background(Circle().fill(JaceColor.green.opacity(c.state == "in-call" ? 0.18 : 0.3)).scaleEffect(ringing ? 1.25 : 1).opacity(ringing ? 0.2 : 1))
+                    .onAppear { withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { ringing = true } }
+                Text(c.peerName).font(.title.bold())
                 Text(c.state == "ringing" ? "is calling you…" : c.state == "calling" ? "Calling…" : elapsed(c.startedAt)).foregroundStyle(JaceColor.muted)
                 if c.noMic && c.state == "in-call" { Text("No microphone - you can listen, but they can't hear you").font(.footnote).foregroundStyle(JaceColor.muted) }
                 if let mine = c.camera { VideoView(track: mine, mirror: true, fill: true).frame(width: 140, height: 186).clipShape(RoundedRectangle(cornerRadius: 12)) }
                 Spacer()
             }
+            GlassGroup(spacing: 18) {
             HStack(spacing: 18) {
                 switch c.state {
                 case "ringing":
                     CallButton(icon: "xmark", label: "Decline", danger: true) { store.calls.hangUp() }
                     Spacer().frame(width: 40)
-                    CallButton(icon: "phone.fill", label: "Answer", on: true) { store.calls.answer() }
+                    CallButton(icon: "phone.fill", label: "Answer", accept: true) { store.calls.answer() }
                 case "calling":
                     CallButton(icon: "xmark", label: "Cancel", danger: true) { store.calls.hangUp() }
                 default:
@@ -66,11 +83,13 @@ struct CallView: View {
                     CallButton(icon: "phone.down.fill", label: "Hang up", danger: true) { store.calls.hangUp() }
                 }
             }
+            .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 8)
+            }
             .padding(.bottom, 24)
         }
         .padding(.top, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(JaceColor.bg)
+        .background(JaceBackdrop())
         .onReceive(tick) { now = $0 }
     }
 
@@ -113,28 +132,37 @@ struct VoiceRoomView: View {
                     }
                 }
                 .jaceList()
-                HStack(spacing: 14) {
+                .safeAreaInset(edge: .bottom) { voiceControls(r) }
+            }
+        }
+        .background(JaceBackdrop())
+        .navigationTitle(r.channelName.isEmpty ? "Voice" : r.channelName)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The controls, floating at the bottom in one glass bar.
+    func voiceControls(_ r: RoomState) -> some View {
+        GlassGroup(spacing: 12) {
+                HStack(spacing: 12) {
                     CallButton(icon: r.muted ? "mic.slash.fill" : "mic.fill", label: r.muted ? "Unmute" : "Mute", on: r.muted) { Task { await store.voice.toggleMute() } }
                     CallButton(icon: "headphones", label: r.deafened ? "Undeafen" : "Deafen", on: r.deafened) { Task { await store.voice.toggleDeafen() } }
                     CallButton(icon: "speaker.wave.3.fill", label: "Speaker", on: r.speaker) { store.voice.toggleSpeaker() }
                     if r.canVideo { CallButton(icon: r.camera ? "video.slash.fill" : "video.fill", label: r.camera ? "Stop video" : "Video", on: r.camera) { Task { await store.voice.toggleCamera() } } }
                     CallButton(icon: "phone.down.fill", label: "Leave", danger: true) { Task { await store.voice.leave(); router.back() } }
                 }
-                .padding(.vertical, 12)
-            }
+                .padding(.horizontal, 14).padding(.vertical, 10)
         }
-        .background(JaceColor.bg)
-        .navigationTitle(r.channelName.isEmpty ? "Voice" : r.channelName)
-        .navigationBarTitleDisplayMode(.inline)
+        .padding(.bottom, 8)
     }
 
     func video(_ uuid: String, _ track: RTCVideoTrack, screen: Bool, me: String?) -> some View {
         let who = store.voice.state.participants.first { $0.uuid == uuid }?.person ?? store.person(uuid)
         return ZStack(alignment: .bottomLeading) {
-            VideoView(track: track, mirror: uuid == me && !screen).frame(height: 200).background(Color.black).clipShape(RoundedRectangle(cornerRadius: 12))
+            VideoView(track: track, mirror: uuid == me && !screen).frame(height: 200).background(Color.black)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             Text("\(screen ? "🖥 " : "")\(who?.shownName ?? "Someone")\(uuid == me ? " (you)" : "")")
-                .font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-                .foregroundStyle(.white).padding(8)
+                .font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 5)
+                .foregroundStyle(.white).jaceGlassCapsule(tint: .black.opacity(0.35)).padding(10)
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
         .rowBg()

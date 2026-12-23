@@ -1,0 +1,28 @@
+# Pull requests that change the iPhone app or its Swift package (JaceSocialKit): build the app,
+# run the package's tests, start it in the simulator and screenshot it (native.yml's iPhone jobs).
+# Never releases: that's only "Build and release" (ci.yml) on main.
+name: iPhone app (pull request)
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - "Package.swift"
+      - "native-test/**"
+      - ".github/workflows/native.yml"
+      - ".github/workflows/ios-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write       # (native.yml asks for it for releases; nothing is released here)
+
+concurrency:
+  group: ios-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    uses: ./.github/workflows/native.yml
+    with:
+      release: false
+      ios_only: true

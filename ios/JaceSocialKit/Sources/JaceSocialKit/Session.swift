@@ -8,14 +8,28 @@ final class Session: ObservableObject {
     @Published private(set) var accounts: [SavedAccount] = []
     private(set) lazy var api = Api { [weak self] in self?.token }
 
-    init() {
+    let host: JaceSocialHost
+
+    init(host: JaceSocialHost = .current) {
+        self.host = host
+        Keychain.service = host.keychainService
+        Keychain.tokenKey = host.tokenKey
         token = Keychain.read()
-        accounts = Keychain.read(account: "accounts").flatMap { try? JSONDecoder().decode([SavedAccount].self, from: Data($0.utf8)) } ?? []
+        accounts = Keychain.read(account: host.accountsKey).flatMap { try? JSONDecoder().decode([SavedAccount].self, from: Data($0.utf8)) } ?? []
         // test builds: -jaceToken <t> signs in with that token (CI screenshots with native-test/mock_api.py).
         // Not through the Keychain: CI's unsigned simulator builds can't use it.
         #if DEBUG
-        if let t = UserDefaults.standard.string(forKey: "jaceToken") { token = t }
+        if host.allowsTestArguments, let t = UserDefaults.standard.string(forKey: "jaceToken") { token = t }
         #endif
+    }
+
+    /// Read the token again (the host app shares the Keychain item and may have signed in or out).
+    func reload() {
+        #if DEBUG
+        if host.allowsTestArguments, UserDefaults.standard.string(forKey: "jaceToken") != nil { return }
+        #endif
+        let t = Keychain.read()
+        if t != token { token = t }
     }
 
     func signedIn(_ s: SignedIn) { use(s.token) }
@@ -53,16 +67,21 @@ final class Session: ObservableObject {
 
     private func save(_ list: [SavedAccount]) {
         accounts = list
-        Keychain.write((try? JSONEncoder().encode(list)).flatMap { String(data: $0, encoding: .utf8) }, account: "accounts")
+        Keychain.write((try? JSONEncoder().encode(list)).flatMap { String(data: $0, encoding: .utf8) }, account: host.accountsKey)
     }
 }
 
+/// The Keychain item(s) of the host app (JaceSocialHost: service, token key).
 enum Keychain {
+    static var service = "dev.jacedeb.jacesocial"
+    static var tokenKey = "session"
+
     private static func query(_ account: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "dev.jacedeb.jacesocial", kSecAttrAccount as String: account]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    static func read(account: String = "session") -> String? {
+    static func read(account: String? = nil) -> String? {
+        let account = account ?? tokenKey
         var q = query(account)
         q[kSecReturnData as String] = true
         var out: AnyObject?
@@ -70,7 +89,8 @@ enum Keychain {
         return String(data: d, encoding: .utf8)
     }
 
-    static func write(_ value: String?, account: String = "session") {
+    static func write(_ value: String?, account: String? = nil) {
+        let account = account ?? tokenKey
         SecItemDelete(query(account) as CFDictionary)
         guard let v = value else { return }
         var q = query(account)

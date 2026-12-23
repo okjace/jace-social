@@ -152,12 +152,6 @@ struct ToggleRow: View {
     }
 }
 
-extension View {
-    /// The app's list look: Apple's own grouped backgrounds (systemGroupedBackground behind,
-    /// secondarySystemGroupedBackground rows), so Liquid Glass bars look as they do in iOS's apps.
-    func jaceList() -> some View { background(Color(uiColor: .systemGroupedBackground)) }
-    func rowBg() -> some View { listRowBackground(Color(uiColor: .secondarySystemGroupedBackground)) }
-}
 
 /// "2 min", "3 h 5 min", "4 days" (since an ISO time).
 func since(_ iso: String?) -> String {

@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Colors. On iPhone and iPad the app uses Apple's own system backgrounds and text colors
-/// (systemBackground, secondarySystemBackground, label...), so the Liquid Glass tab and
-/// navigation bars of iOS 26 sit on the standard backgrounds and the app looks like iOS. They
-/// follow light and dark by themselves. Settings -> Appearance still picks light, dark or "match
+/// Colors. On iPhone and iPad the app uses Apple's own text colors (label, secondaryLabel...) over
+/// the glows (JaceBackdrop, Glass.swift), with frosted panels and Liquid Glass bars. They follow
+/// light and dark by themselves. Settings -> Appearance still picks light, dark or "match
 /// my phone" (Midnight and Forest are dark here), and the accent color tints buttons and links.
 enum JaceColor {
     struct Palette { var bg, bg2, panel, text, muted, gray: Color; var light = false }
@@ -17,6 +16,8 @@ enum JaceColor {
         "light": { var p = dark; p.light = true; return p }(),
     ]
     private(set) static var current = dark
+    /// The accent until someone picks their own (the host app's, JaceSocialHost.accentHex).
+    static var defaultAccent = "#3ddc84" { didSet { accent = hex(defaultAccent) } }
     private(set) static var accent = hex("#3ddc84")
     private(set) static var onAccent = hex("#0c1410")
 
@@ -29,6 +30,11 @@ enum JaceColor {
     static var green: Color { accent }
     static var onGreen: Color { onAccent }
     static let red = Color(uiColor: .systemRed)
+    /// The glows behind everything (the website's --purple and --blue).
+    static let purple = hex("#b07cf0")
+    static let blue = hex("#4f8fd6")
+    /// The deepest background, under the glows (the website's --deep).
+    static func deep(_ dark: Bool) -> Color { dark ? hex("#08090c") : hex("#eef2f0") }
     static let yellow = Color(uiColor: .systemYellow)
     static var light: Bool { current.light }
 
@@ -38,7 +44,7 @@ enum JaceColor {
         var theme = s?.theme ?? "dark"
         if theme == "system" { theme = systemDark ? "dark" : "light" }
         current = palettes[theme] ?? dark
-        let a = s?.accent.flatMap { $0.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil ? $0 : nil } ?? "#3ddc84"
+        let a = s?.accent.flatMap { $0.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil ? $0 : nil } ?? defaultAccent
         accent = hex(a)
         // readable text on the accent (dark on light accents, white on dark ones)
         let n = Int(a.dropFirst(), radix: 16) ?? 0

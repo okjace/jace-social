@@ -52,10 +52,10 @@ final class Store: ObservableObject {
         // test builds signed in by CI don't ask, so the question doesn't cover the screenshots
         var ask = true
         #if DEBUG
-        if UserDefaults.standard.string(forKey: "jaceToken") != nil { ask = false }
+        if session.host.allowsTestArguments, UserDefaults.standard.string(forKey: "jaceToken") != nil { ask = false }
         #endif
         if ask { Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) } }
-        Task { try? await Task.sleep(nanoseconds: 3_000_000_000); _ = await checkUpdate(auto: true) }
+        if session.host.showsAppUpdates { Task { try? await Task.sleep(nanoseconds: 3_000_000_000); _ = await checkUpdate(auto: true) } }
         await refreshAll()
     }
 
@@ -193,7 +193,7 @@ final class Store: ObservableObject {
     func checkUpdate(auto: Bool = false) async -> String? {
         if auto && !autoUpdate { return nil }
         guard let latest = try? await api.latestRelease() else { return "Couldn't check for updates - try again later" }
-        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        let current = JaceSocialHost.appVersion
         guard Self.newer(latest.version, than: current) else { update = nil; return "You're up to date" }
         update = latest
         if !auto || UserDefaults.standard.string(forKey: "jace.askedAbout") != latest.version {
