@@ -130,6 +130,7 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
   const [friend, setFriend] = useState("");
   const [sent, setSent] = useState<string[]>([]);
   const [joining, setJoining] = useState(false);
+  const [joined, setJoined] = useState<string | null>(null);   // the official server, joined here: opened when the tour ends
   // the look picked before signing in becomes yours
   useEffect(() => {
     const look = pendingLook();
@@ -139,7 +140,7 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   async function finish() {
     try { if (!me.onboarded) onSaved(await api<Me>("/me", { method: "PATCH", body: { onboarded: true } })); } catch { /* fine */ }
-    onDone();
+    if (joined) onOpenServer(joined); else onDone();
   }
   async function next() {
     if (step === 0 && name.trim() !== (me.display_name ?? "")) {
@@ -152,8 +153,10 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
     setJoining(true);
     try {
       const r = await api<{ server: { id: string } }>("/invites/jacesocial", { body: {} });
-      await finish(); onOpenServer(r.server.id);
-    } catch (e) { onError((e as Error).message); setJoining(false); }
+      setJoined(r.server.id);                       // the tour carries on; the server opens at the end
+      setStep(step + 1);
+    } catch (e) { onError((e as Error).message); }
+    setJoining(false);
   }
   return (
     <TourFrame steps={steps} step={step} setStep={setStep} onSkip={() => void finish()}
@@ -177,13 +180,14 @@ export function TourAfterSignIn({ me, onDone, onSaved, onError, onOpenServer, on
       {step === 2 && <div className="tour-pane"><ArtServers /><div><h2>Join the Jace Social server</h2>
         <p>The official server: news, help, ideas, showcases - and lots of people to meet.</p>
         <div className="tour-row">
-          <button className="btn primary" disabled={joining} onClick={() => void joinOfficial()}>{joining ? "Joining…" : "Join Jace Social"}</button>
+          <button className="btn primary" disabled={joining || !!joined} onClick={() => void joinOfficial()}>{joined ? "✓ Joined" : joining ? "Joining…" : "Join Jace Social"}</button>
           <button className="btn" onClick={() => { void finish(); onCreateServer(); }}>Make my own server</button>
         </div></div></div>}
       {step === 3 && <div className="tour-pane"><ArtMinecraft /><div><h2>Explore and customise</h2>
         <p><b>🧭 Discover</b> (in the server list) finds servers, bots and apps like the Minecraft Chat Bridge. <b>Settings → Appearance</b> has the Theme Store and an editor for every colour, corner and layout.</p>
         <div className="tour-row"><button className="btn" onClick={() => { void finish(); onDiscover(); }}>Open Discover</button></div></div></div>}
-      {step === 4 && <div className="tour-hero"><ArtDone /><h1>You&apos;re all set!</h1><p>Have fun - and say hi in the Jace Social server 👋</p></div>}
+      {step === 4 && <div className="tour-hero"><ArtDone /><h1>You&apos;re all set!</h1>
+        <p>{joined ? "Next: the Jace Social server - say hi 👋" : "Have fun - and say hi in the Jace Social server 👋"}</p></div>}
     </TourFrame>
   );
 }
