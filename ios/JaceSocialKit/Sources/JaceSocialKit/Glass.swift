@@ -27,13 +27,16 @@ struct JaceBackdrop: View {
             }
             .offset(x: drift ? w * 0.04 : -w * 0.03, y: drift ? h * 0.02 : -h * 0.015)
             .scaleEffect(drift ? 1.08 : 1)
+            // only the glows drift: a repeating withAnimation in onAppear would also animate whatever
+            // else appears at that moment (it made a chat's messages fade in and out forever)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 24).repeatForever(autoreverses: true), value: drift)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
             guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 24).repeatForever(autoreverses: true)) { drift = true }
+            DispatchQueue.main.async { drift = true }
         }
     }
 

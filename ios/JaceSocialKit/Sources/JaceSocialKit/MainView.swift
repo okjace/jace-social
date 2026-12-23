@@ -169,6 +169,7 @@ struct ActiveBar: View {
                     .frame(width: 30, height: 30)
                     .background(JaceColor.green, in: Circle())
                     .scaleEffect(pulse ? 1.08 : 1)
+                    .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulse)
                 Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(JaceColor.text)
                 Spacer(minLength: 8)
                 Text("Open").font(.subheadline.weight(.semibold)).foregroundStyle(JaceColor.green)
@@ -179,7 +180,7 @@ struct ActiveBar: View {
         .buttonStyle(.plain)
         .jaceGlassCapsule(tint: JaceColor.green.opacity(0.18), interactive: true)
         .padding(.horizontal, 14)
-        .onAppear { withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { pulse = true } }
+        .onAppear { DispatchQueue.main.async { pulse = true } }
     }
 }
 

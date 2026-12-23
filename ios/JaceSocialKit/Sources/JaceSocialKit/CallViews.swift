@@ -59,8 +59,9 @@ struct CallView: View {
                 Spacer()
                 Avatar(person: peer, size: 128)
                     .padding(8)
-                    .background(Circle().fill(JaceColor.green.opacity(c.state == "in-call" ? 0.18 : 0.3)).scaleEffect(ringing ? 1.25 : 1).opacity(ringing ? 0.2 : 1))
-                    .onAppear { withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { ringing = true } }
+                    .background(Circle().fill(JaceColor.green.opacity(c.state == "in-call" ? 0.18 : 0.3)).scaleEffect(ringing ? 1.25 : 1).opacity(ringing ? 0.2 : 1)
+                        .animation(.easeOut(duration: 1.4).repeatForever(autoreverses: false), value: ringing))
+                    .onAppear { DispatchQueue.main.async { ringing = true } }
                 Text(c.peerName).font(.title.bold())
                 Text(c.state == "ringing" ? "is calling you…" : c.state == "calling" ? "Calling…" : elapsed(c.startedAt)).foregroundStyle(JaceColor.muted)
                 if c.noMic && c.state == "in-call" { Text("No microphone - you can listen, but they can't hear you").font(.footnote).foregroundStyle(JaceColor.muted) }
