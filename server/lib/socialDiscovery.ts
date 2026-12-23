@@ -7,7 +7,7 @@
 //  - The official server, "Jace Social", is made here the first time Discovery opens: owned by the Jace
 //    bot, with the bot's owner (@okjace) as its admin, Verified and Featured.
 //  - Apps: lib/apps.ts.
-import { ApiError, db, publicProfile, type Profile } from "./server";
+import { ApiError, db, publicProfile, siteUrl, type Profile } from "./server";
 import { assertCanPost } from "./moderation";
 import { checkName, checkText } from "./automod";
 import { cleanId, postMessage, requireRole, type Channel } from "./chat";
@@ -38,6 +38,8 @@ function setupNeeded(error: { message?: string } | null) {
 // --- the official server -----------------------------------------------------------------------------
 
 let officialChecked = false;
+/** The official server's icon: the Jace Social logo (public/official-server.svg). */
+const OFFICIAL_ICON = () => `${siteUrl()}/official-server.svg`;
 /** The official "Jace Social" server: made once, owned by the Jace bot, @okjace (the bot's owner) as admin. */
 export async function ensureOfficialServer(): Promise<string | null> {
   const { data: found, error } = await db().from("servers").select("id").eq("official", true).limit(1).maybeSingle();
@@ -46,12 +48,13 @@ export async function ensureOfficialServer(): Promise<string | null> {
     if (!officialChecked) {
       officialChecked = true;
       await db().from("servers").update({ discovery: "listed", verified: true, featured: true }).eq("id", found.id);
+      await db().from("servers").update({ icon_url: OFFICIAL_ICON() }).eq("id", found.id).is("icon_url", null);   // (a picture its admins set stays)
     }
     return found.id;
   }
   const bot = await ensureJaceBot();
   const { data: s, error: e } = await db().from("servers").insert({
-    name: "Jace Social", owner: bot.uuid, invite_code: "jacesocial", official: true, verified: true, featured: true,
+    name: "Jace Social", owner: bot.uuid, invite_code: "jacesocial", official: true, verified: true, featured: true, icon_url: OFFICIAL_ICON(),
     discovery: "listed", listed_at: new Date().toISOString(), discovery_tags: ["official", "community", "minecraft"],
     description: "The official Jace Social server: news, help, ideas and friends.",
     discovery_summary: "The official Jace Social server - news, help, ideas, showcases and friends. Everyone's welcome!",
