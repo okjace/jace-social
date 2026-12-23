@@ -8,13 +8,14 @@ import { Avatar } from "./ui";
 type Err = (m: string) => void;
 
 /** A server's onboarding: rules, questions that give roles, then the welcome screen. */
-export function ServerOnboarding({ detail, onDone, onOpenChannel, onError }: {
+export function ServerOnboarding({ detail, onDone, onOpenChannel, onError, myRoles = [] }: {
   detail: ServerDetail; onDone: () => void; onOpenChannel: (id: string) => void; onError: Err;
+  myRoles?: string[];   // doing it again: the answers whose roles you have start picked
 }) {
   const s = detail.server;
   const questions = s.onboarding ?? [];
   const [agreed, setAgreed] = useState(false);
-  const [answers, setAnswers] = useState<number[][]>(questions.map(() => []));
+  const [answers, setAnswers] = useState<number[][]>(questions.map((q) => q.options.map((o, k) => ((o.role_ids ?? []).length && (o.role_ids ?? []).every((r) => myRoles.includes(r)) ? k : -1)).filter((k) => k >= 0)));
   const [step, setStep] = useState<"rules" | "questions" | "welcome">(s.rules ? "rules" : questions.length ? "questions" : "welcome");
   async function submit() {
     try {

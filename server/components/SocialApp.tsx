@@ -566,7 +566,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
               {has(perms, P.INVITE) && <button onClick={() => { setMenu(null); setModal({ kind: "serverSettings", tab: "invites" }); }}>👋 Invite people</button>}
               <button onClick={() => { setMenu(null); setModal({ kind: "serverSettings" }); }}>⚙ Server settings</button>
               {(detail.server.rules || detail.server.welcome?.message || detail.server.welcome?.channels?.length || detail.server.onboarding?.length) ?
-                <button onClick={() => { setMenu(null); setModal({ kind: "serverWelcome" }); }}>📜 Rules &amp; welcome</button> : null}
+                <button onClick={() => { setMenu(null); setModal({ kind: "serverWelcome" }); }}>{detail.server.onboarding?.length ? "🔁 Redo onboarding" : "📜 Rules & welcome"}</button> : null}
               {canManageChannels && <button onClick={() => { setMenu(null); setModal({ kind: "newChannel" }); }}>＃ Create channel</button>}
               {canManageChannels && <button onClick={async () => {
                 setMenu(null);
@@ -832,7 +832,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
         onClose={() => setModal(null)} onError={err} onChanged={() => void loadDetail(detail.server.id)} />}
       {view.kind === "server" && detail && view.id === detail.server.id
         && (modal?.kind === "serverWelcome" || ((!detail.onboarded || onboardingFor === detail.server.id) && !modal)) && (
-        <ServerOnboarding key={detail.server.id} detail={detail} onError={err}
+        <ServerOnboarding key={detail.server.id} detail={detail} onError={err} myRoles={detail.members.find((m) => m.uuid === me.uuid)?.roles ?? []}
           onDone={() => { setOnboardingFor(null); setModal(null); setDetail({ ...detail, onboarded: true }); void loadDetail(detail.server.id); }}
           onOpenChannel={(id) => setView({ kind: "server", id: detail.server.id, channel: id })} />
       )}
