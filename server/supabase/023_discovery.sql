@@ -1,4 +1,4 @@
--- Jace Social: Discovery (lib/discovery-social.ts) - find servers, bots and apps.
+-- Jace Social: Discovery (lib/socialDiscovery.ts) - find servers, bots and apps.
 --  Servers and bots: the owner turns on "Show in Discovery" with a short summary and tags; Jace's auto
 --  moderation checks it, and if it passes it's listed straight away. Jace staff mark them Verified (a
 --  badge) or Featured (top of Discovery), and remove listings (also from a report: reports.item_id).
