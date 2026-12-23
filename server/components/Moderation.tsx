@@ -17,8 +17,9 @@ const REASONS: [string, string][] = [
 const REASON_NAME = Object.fromEntries(REASONS);
 
 export type ReportTarget = { scope: "d" | "c"; message_id: number; name: string } | { uuid: string; name: string; bot?: boolean }
-  | { kind: "server"; server_id: string; name: string } | { kind: "group" | "channel" | "post"; channel_id: string; name: string };
-const WHAT: Record<string, string> = { server: "server", group: "group chat", channel: "channel", post: "post" };
+  | { kind: "server"; server_id: string; name: string } | { kind: "group" | "channel" | "post"; channel_id: string; name: string }
+  | { kind: "theme"; item_id: string; name: string };
+const WHAT: Record<string, string> = { server: "server", group: "group chat", channel: "channel", post: "post", theme: "theme" };
 
 export function ReportModal({ target, onClose, onError }: { target: ReportTarget; onClose: () => void; onError: Err }) {
   const [reason, setReason] = useState("");
@@ -29,7 +30,8 @@ export function ReportModal({ target, onClose, onError }: { target: ReportTarget
   async function send() {
     setBusy(true);
     const about = "scope" in target ? { scope: target.scope, message_id: target.message_id }
-      : "kind" in target ? (target.kind === "server" ? { kind: "server", server_id: target.server_id } : { kind: target.kind, channel_id: target.channel_id })
+      : "kind" in target ? (target.kind === "server" ? { kind: "server", server_id: target.server_id }
+        : target.kind === "theme" ? { kind: "theme", item_id: target.item_id } : { kind: target.kind, channel_id: target.channel_id })
       : { uuid: target.uuid };
     try {
       await api("/reports", { body: { ...about, reason, details } });

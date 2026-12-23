@@ -6,6 +6,7 @@
 //   within 10 days brings it all back (lib/accountDeletion.ts)
 // DELETE ?now=1: the same, but deleted right away and for good -> {deleted_for_good: true}
 import { connectionInfo } from "@/lib/jaceSync";
+import { cleanCss, cleanVars } from "@/lib/themeVars";
 import { deleteAccount } from "@/lib/accountDeletion";
 import { appealsFlag } from "@/lib/appeals";
 import { MAX_LINKS, socialOf } from "@/lib/socialLinks";
@@ -42,7 +43,12 @@ const soundChoice = (v: unknown) => (typeof v === "string" && (/^builtin:[a-z]{2
 
 // Private settings that follow you to every device. Unknown keys are dropped.
 const SETTINGS: Record<string, (v: unknown) => unknown> = {
-  theme: (v) => (["dark", "light", "midnight", "forest", "system"].includes(String(v)) ? v : "dark"),
+  theme: (v) => (["dark", "light", "midnight", "forest", "sunset", "ocean", "neon", "mono", "sakura", "system"].includes(String(v)) ? v : "dark"),
+  // your own theme or one from the Theme Store (lib/themeVars.ts): its knobs, its CSS, which one it is
+  theme_vars: (v) => cleanVars(v),
+  theme_css: (v) => cleanCss(v),
+  theme_id: (v) => (/^[0-9a-f-]{36}$/.test(String(v ?? "")) ? v : null),
+  theme_name: (v) => (v ? String(v).slice(0, 40) : null),
   accent: (v) => (/^#[0-9a-fA-F]{6}$/.test(String(v)) ? v : null),
   font_scale: (v) => Math.max(0.8, Math.min(1.4, Number(v) || 1)),
   compact: (v) => Boolean(v),

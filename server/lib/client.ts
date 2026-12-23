@@ -87,7 +87,9 @@ export type Person = {
   nickname?: string | null; roles?: string[]; joined_at?: string; timeout_until?: string | null;
 };
 export type Settings = {
-  theme?: "dark" | "light" | "midnight" | "forest" | "system"; accent?: string | null; font_scale?: number;
+  theme?: "dark" | "light" | "midnight" | "forest" | "sunset" | "ocean" | "neon" | "mono" | "sakura" | "system";
+  /** Your own theme, or one from the Theme Store, on top of `theme` (lib/themeVars.ts; components/Themes.tsx). */
+  theme_vars?: Record<string, string>; theme_css?: string; theme_id?: string | null; theme_name?: string | null; accent?: string | null; font_scale?: number;
   compact?: boolean; reduce_motion?: boolean; show_embeds?: boolean; show_avatars?: boolean; sounds?: boolean;
   desktop_notifications?: boolean; notify?: "all" | "mentions" | "none"; link_warning?: boolean;
   trusted_domains?: string[]; muted?: string[]; time_format?: "12h" | "24h"; send_on_enter?: boolean; developer?: boolean;

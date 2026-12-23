@@ -27,7 +27,7 @@ async function staffInboxes(): Promise<string[]> {
 /** Report a message ({scope: d | c, message_id}), a person or bot (uuid), or {kind: server, server_id} /
  *  {kind: group | channel | post, channel_id}. */
 export async function report(req: Request, p: Profile, b: { uuid?: string; scope?: string; message_id?: number; reason?: string; details?: string;
-  kind?: string; server_id?: string; channel_id?: string }) {
+  kind?: string; server_id?: string; channel_id?: string; item_id?: string }) {
   const reason = String(b.reason ?? "") as Reason;
   if (!REASONS.includes(reason)) throw new ApiError(400, "Pick a reason");
   const details = String(b.details ?? "").trim().slice(0, 1000) || null;
@@ -37,7 +37,11 @@ export async function report(req: Request, p: Profile, b: { uuid?: string; scope
   if ((count ?? 0) >= 10) throw new ApiError(429, "You've sent a lot of reports - try again in a while");
 
   const row: Record<string, unknown> = { reporter: p.uuid, reason, details, kind: "message" };
-  if (b.kind === "server" && b.server_id) {
+  if (b.kind === "theme" && b.item_id) {                                     // a theme in the Theme Store
+    const { data: t } = await db().from("themes").select("id, name, description, author").eq("id", cleanId(b.item_id)).maybeSingle();
+    if (!t) throw new ApiError(404, "Theme not found");
+    Object.assign(row, { kind: "theme", item_id: t.id, target: t.author, excerpt: `Theme: ${[t.name, t.description].filter(Boolean).join(" - ")}` });
+  } else if (b.kind === "server" && b.server_id) {
     const id = cleanId(b.server_id);
     const { data: s } = await db().from("servers").select("id, name, description, owner").eq("id", id).maybeSingle();
     if (!s) throw new ApiError(404, "Server not found");
@@ -132,7 +136,11 @@ export async function closeReport(by: Profile, id: number, b: { status?: string;
 }
 
 /** Staff deleting what a report is about. -> what was done */
-async function deleteReported(r: { kind?: string | null; server_id?: string | null; channel_id?: string | null }): Promise<string> {
+async function deleteReported(r: { kind?: string | null; server_id?: string | null; channel_id?: string | null; item_id?: string | null }): Promise<string> {
+  if (r.kind === "theme" && r.item_id) {                                     // taken out of the Theme Store
+    await db().from("themes").update({ removed: true, published: false }).eq("id", r.item_id);
+    return "theme taken down";
+  }
   if (r.kind === "server" && r.server_id) {
     const { data: members } = await db().from("server_members").select("uuid").eq("server_id", r.server_id);
     await db().from("servers").delete().eq("id", r.server_id);

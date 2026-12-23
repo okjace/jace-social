@@ -2,11 +2,45 @@
 // Your look: theme, accent color, text size, compact mode and less motion (Settings ->
 // Appearance). Saved with your account, applied by swapping the CSS variables in globals.css.
 import type { Settings } from "./client";
+import { cleanCss, cleanVars, THEME_VARS } from "./themeVars";
 
 type Palette = Record<string, string>;
 
-const THEMES: Record<"dark" | "light" | "midnight" | "forest", Palette> = {
-  dark: {},   // the defaults in globals.css
+export type BuiltinTheme = "dark" | "light" | "midnight" | "forest" | "sunset" | "ocean" | "neon" | "mono" | "sakura";
+const THEMES: Record<BuiltinTheme, Palette> = {
+  dark: {},   // the defaults in globals.css (glass + glow)
+  sunset: {
+    "--bg": "#17110f", "--bg2": "#1d1512", "--panel": "#241a16", "--panel2": "#2d211c", "--line": "#3a2a23", "--line2": "#44322a",
+    "--deep": "#0e0907", "--hover": "#2a1f1a", "--float": "#221813", "--me-bg": "#140e0b", "--btn": "#33251f", "--btn-hover": "#3e2d25",
+    "--btn-line": "#4a352c", "--muted": "#b39a8e", "--green": "#ff8a4c", "--accent-hover": "#ffa673", "--on-accent": "#1a0d06",
+    "--glow-a-color": "#ff6b3d", "--glow-b-color": "#ff3d8b", "--glow-c-color": "#ffc23d",
+  },
+  ocean: {
+    "--bg": "#0b1419", "--bg2": "#0e1a20", "--panel": "#122129", "--panel2": "#172a33", "--line": "#1f3641", "--line2": "#26404c",
+    "--deep": "#060d11", "--hover": "#15262f", "--float": "#112028", "--me-bg": "#0a141a", "--btn": "#1a303b", "--btn-hover": "#213a46",
+    "--btn-line": "#2a4654", "--muted": "#8fa9b5", "--green": "#3cc8d8", "--accent-hover": "#68d9e6", "--on-accent": "#04161a",
+    "--glow-a-color": "#2fa8ff", "--glow-b-color": "#3cf0d0", "--glow-c-color": "#4a5bff",
+  },
+  neon: {
+    "--bg": "#0a0812", "--bg2": "#0e0b18", "--panel": "#141024", "--panel2": "#1b1630", "--line": "#2a2148", "--line2": "#332856",
+    "--deep": "#05040a", "--hover": "#191430", "--float": "#130f22", "--me-bg": "#0b0915", "--btn": "#221b3d", "--btn-hover": "#2b2350",
+    "--btn-line": "#3a2f66", "--muted": "#a39cc4", "--green": "#ff3df2", "--accent-hover": "#ff70f5", "--on-accent": "#16021a",
+    "--glow-a-color": "#ff2bd6", "--glow-b-color": "#2bf3ff", "--glow-c-color": "#7a2bff", "--glow-strength": "160%",
+  },
+  mono: {
+    "--bg": "#101010", "--bg2": "#141414", "--panel": "#1a1a1a", "--panel2": "#222222", "--line": "#2c2c2c", "--line2": "#333333",
+    "--deep": "#0a0a0a", "--hover": "#1e1e1e", "--float": "#191919", "--me-bg": "#121212", "--btn": "#262626", "--btn-hover": "#303030",
+    "--btn-line": "#383838", "--muted": "#9a9a9a", "--green": "#f2f2f2", "--accent-hover": "#ffffff", "--on-accent": "#111111",
+    "--glow-strength": "0%",
+  },
+  sakura: {
+    "--bg": "#fbeff3", "--bg2": "#fdf4f7", "--panel": "#ffffff", "--panel2": "#f8e7ee", "--line": "#efd3de", "--line2": "#e7c4d2",
+    "--text": "#3a2630", "--muted": "#8c6676", "--gray": "#b08a99", "--hover": "#fbeef3", "--float": "#ffffff", "--deep": "#f3dde6",
+    "--me-bg": "#f7e6ed", "--btn": "#f6e3eb", "--btn-hover": "#f0d5e0", "--btn-line": "#e8c6d4", "--green-dim": "#fde3ee",
+    "--green": "#e0559a", "--accent-hover": "#ea78b0", "--on-accent": "#ffffff",
+    "--glow-a-color": "#ff9cc8", "--glow-b-color": "#c9a2ff", "--glow-c-color": "#ffd29c",
+    "--shadow": "rgba(120, 40, 80, .18)", "--backdrop": "rgba(80, 30, 55, .35)", "--mention-bg": "rgba(224, 85, 154, .14)",
+  },
   midnight: {
     "--bg": "#000000", "--bg2": "#07080a", "--panel": "#0e1013", "--panel2": "#16191e", "--line": "#20242b", "--line2": "#262b33",
     "--hover": "#121418", "--float": "#101216", "--deep": "#000000", "--me-bg": "#050608", "--btn": "#1a1e24", "--btn-hover": "#232830",
@@ -45,15 +79,18 @@ export function applySettings(s: Settings) {
   const root = document.documentElement;
   let theme = s.theme ?? "dark";
   if (theme === "system") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  // start clean: the last theme's colours and knobs go, then this one's palette
   for (const k of ALL_KEYS) root.style.removeProperty(k);
-  for (const [k, v] of Object.entries(THEMES[theme as keyof typeof THEMES] ?? {})) root.style.setProperty(k, v);
-  root.style.colorScheme = theme === "light" ? "light" : "dark";
+  for (const k of THEME_KEYS) root.style.removeProperty(k);
+  const palette = THEMES[theme as BuiltinTheme] ?? {};
+  for (const [k, v] of Object.entries(palette)) root.style.setProperty(k, v);
+  root.style.colorScheme = theme === "light" || theme === "sakura" ? "light" : "dark";
   if (s.accent && /^#[0-9a-fA-F]{6}$/.test(s.accent)) {
     root.style.setProperty("--green", s.accent);
     root.style.setProperty("--accent-hover", lighten(s.accent, 0.2));
     root.style.setProperty("--on-accent", onColor(s.accent));
   } else {
-    for (const k of ["--green", "--accent-hover", "--on-accent"]) root.style.removeProperty(k);
+    for (const k of ["--green", "--accent-hover", "--on-accent"]) if (!(k in palette)) root.style.removeProperty(k);
   }
   // Background picture: the panels go see-through (background_opacity is how solid they stay)
   if (s.background) {
@@ -63,12 +100,25 @@ export function applySettings(s: Settings) {
   } else {
     root.style.removeProperty("--bg-image"); root.style.removeProperty("--panel-alpha"); root.dataset.bgimage = "";
   }
+  // your own theme or one from the Theme Store: its variables on top of the built-in theme, then its CSS
+  for (const [k, v] of Object.entries(cleanVars(s.theme_vars))) root.style.setProperty(k, v);
+  applyStyle("theme-css", cssDisabled() ? "" : cleanCss(s.theme_css ?? ""));
   applyCustomCss(s.custom_css ?? "");
   root.dataset.theme = theme;
   root.dataset.compact = s.compact ? "1" : "";
   root.dataset.motion = s.reduce_motion ? "reduce" : "";
   root.dataset.avatars = s.show_avatars === false ? "off" : "";
   document.body.style.zoom = String(Math.max(0.8, Math.min(1.4, s.font_scale ?? 1)));
+}
+
+const THEME_KEYS = THEME_VARS.map((v) => v.key);
+function applyStyle(id: string, css: string) {
+  let el = document.getElementById(id) as HTMLStyleElement | null;
+  if (!css.trim()) { el?.remove(); return; }
+  if (!el) { el = document.createElement("style"); el.id = id; document.head.appendChild(el); }
+  if (el.textContent !== css) el.textContent = css;
+  const custom = document.getElementById("custom-css");
+  if (custom) document.head.appendChild(custom);   // your own CSS stays last
 }
 
 /** Your custom CSS, after everything else. Open the app with ?nocss to start without it (if it hid something). */
@@ -81,8 +131,15 @@ function applyCustomCss(css: string) {
   if (el.textContent !== css) el.textContent = css;
 }
 
+/** The built-in themes: [id, name, a preview background]. */
 export const THEME_NAMES: [NonNullable<Settings["theme"]>, string, string][] = [
-  ["dark", "Dark", "#1c1f26"], ["midnight", "Midnight", "#0e1013"], ["forest", "Forest", "#17221d"],
+  ["dark", "Glass", "radial-gradient(circle at 25% 30%, #3ddc8466, transparent 60%), radial-gradient(circle at 80% 20%, #b07cf066, transparent 60%), #1c1f26"],
+  ["midnight", "Midnight", "#0e1013"], ["forest", "Forest", "#17221d"],
+  ["sunset", "Sunset", "radial-gradient(circle at 25% 30%, #ff6b3d88, transparent 60%), radial-gradient(circle at 80% 20%, #ff3d8b77, transparent 60%), #241a16"],
+  ["ocean", "Ocean", "radial-gradient(circle at 25% 30%, #2fa8ff77, transparent 60%), radial-gradient(circle at 80% 20%, #3cf0d066, transparent 60%), #122129"],
+  ["neon", "Neon", "radial-gradient(circle at 25% 30%, #ff2bd699, transparent 60%), radial-gradient(circle at 80% 20%, #2bf3ff88, transparent 60%), #141024"],
+  ["mono", "Mono", "#1a1a1a"],
+  ["sakura", "Sakura", "radial-gradient(circle at 25% 30%, #ff9cc888, transparent 60%), radial-gradient(circle at 80% 20%, #c9a2ff77, transparent 60%), #fbeff3"],
   ["light", "Light", "#ffffff"], ["system", "Match my computer", "linear-gradient(135deg, #ffffff 50%, #1c1f26 50%)"],
 ];
 

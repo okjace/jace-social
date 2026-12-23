@@ -12,6 +12,7 @@ import { MAX_LINKS, SOCIALS, WEBSITE, socialOf } from "@/lib/socialLinks";
 import { SoundSettings } from "./SoundSettings";
 import { DeleteAccountCard } from "./DeleteAccount";
 import { ACCENTS, applySettings, cssDisabled, THEME_NAMES } from "@/lib/theme";
+import { ThemeSection } from "./Themes";
 import {
   api, desktopReady, getToken, inDesktop, since, statusLabel, type JaceMessages, type Me, type Person, type Settings, type Status, type DesktopBridge, type ServerDetail,
 } from "@/lib/client";
@@ -343,10 +344,12 @@ function AppearanceTab(props: SettingsProps) {
   const { s, set } = useSettings(props);
   return <>
     <h2>Appearance</h2>
-    <label>Theme</label>
+    <ThemeSection s={s} set={set} onError={props.onError} />
+    <label>Built-in themes</label>
     <div className="theme-grid">
       {THEME_NAMES.map(([id, label, bg]) => (
-        <button key={id} className={`theme-card${(s.theme ?? "dark") === id ? " on" : ""}`} onClick={() => void set({ theme: id })}>
+        <button key={id} className={`theme-card${(s.theme ?? "dark") === id && !s.theme_name ? " on" : ""}`}
+          onClick={() => void set({ theme: id, theme_vars: {}, theme_css: "", theme_id: null, theme_name: null })}>
           <span className="theme-swatch" style={{ background: bg }} />{label}</button>
       ))}
     </div>
