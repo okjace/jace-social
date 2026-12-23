@@ -35,8 +35,8 @@ export function LegalHub() {
             where they&apos;re always up to date.
           </p>
           <div className="legal-links">
-            <a className="legal-card" href={JACE_TERMS} target="_blank" rel="noopener"><b>Jace Terms of Service</b><span>On jaceo.vercel.app ↗</span></a>
-            <a className="legal-card" href={JACE_PRIVACY} target="_blank" rel="noopener"><b>Jace Privacy Policy</b><span>On jaceo.vercel.app ↗</span></a>
+            <a className="legal-card" href={JACE_TERMS} target="_blank" rel="noopener"><b>Jace Terms of Service</b><span>On jace.company ↗</span></a>
+            <a className="legal-card" href={JACE_PRIVACY} target="_blank" rel="noopener"><b>Jace Privacy Policy</b><span>On jace.company ↗</span></a>
             <a className="legal-card" href={JACE_README} target="_blank" rel="noopener"><b>Jace&apos;s READ ME forum</b><span>Both, and anything new ↗</span></a>
           </div>
         </section>

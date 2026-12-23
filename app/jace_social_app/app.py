@@ -25,7 +25,7 @@ BASE = os.environ.get("JACE_SOCIAL_URL", "https://social.jace.company").rstrip("
 # Jace Social's old address (until December 2026): opened once so your sign-in moves to the new one
 OLD_BASE = "https://jace-social.vercel.app"
 # pages that open inside the app; everything else goes to your normal browser
-IN_APP_HOSTS = {QUrl(BASE).host(), QUrl(OLD_BASE).host(), "jaceo.vercel.app"}
+IN_APP_HOSTS = {QUrl(BASE).host(), QUrl(OLD_BASE).host(), "jace.company", "jaceo.vercel.app"}   # (Jace moved to jace.company too)
 
 
 def start_url() -> str:

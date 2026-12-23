@@ -1,14 +1,18 @@
-// "Sign in with Jace" (OAuth 2 authorization code flow against jaceo.vercel.app).
+// "Sign in with Jace" (OAuth 2 authorization code flow against jace.company).
 // The client secret stays on this server: browsers and apps only ever see our own session tokens.
 import { ApiError, siteUrl } from "./server";
 
 /** Jace itself. JACE_URL points it elsewhere for testing (scripts/mock-jace.mjs); never in production. */
-export const JACE = (process.env.JACE_URL || "https://jaceo.vercel.app").replace(/\/+$/, "");
+export const JACE = (process.env.JACE_URL || "https://jace.company").replace(/\/+$/, "");   // (jaceo.vercel.app until December 2026)
 
 export const jaceConfigured = () => !!(process.env.JACE_OAUTH_CLIENT_ID && process.env.JACE_OAUTH_CLIENT_SECRET);
 
 /** The one redirect URI to register with Jace. */
-export const jaceCallbackUrl = () => `${siteUrl()}/api/v1/auth/jace/callback`;
+// The callback address registered for Jace Social at Jace, which Jace's settings can't change: it stays on
+// the old address (which still serves the API) after the move to social.jace.company; the callback then
+// sends people on to siteUrl(). JACE_CALLBACK_URL overrides it (local testing).
+export const jaceCallbackUrl = () => (process.env.JACE_CALLBACK_URL
+  || (/^http:\/\/(localhost|127\.0\.0\.1)\b/.test(siteUrl()) ? `${siteUrl()}/api/v1/auth/jace/callback` : "https://jace-social.vercel.app/api/v1/auth/jace/callback"));
 
 export function jaceAuthorizeUrl(state: string) {
   if (!jaceConfigured()) throw new ApiError(503, "Sign in with Jace isn't set up on this server yet");

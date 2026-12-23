@@ -18,7 +18,7 @@ export const SOCIALS: (Social & { hosts: string[] })[] = [
   { id: "kick", name: "Kick", icon: "🟩", start: "https://kick.com/", hosts: ["kick.com"] },
   { id: "modrinth", name: "Modrinth", icon: "🧩", start: "https://modrinth.com/user/", hosts: ["modrinth.com"] },
   { id: "curseforge", name: "CurseForge", icon: "🔥", start: "https://www.curseforge.com/members/", hosts: ["curseforge.com"] },
-  { id: "jace", name: "Jace", icon: "✨", start: "https://jaceo.vercel.app/profile/", hosts: ["jaceo.vercel.app"] },
+  { id: "jace", name: "Jace", icon: "✨", start: "https://jace.company/profile/", hosts: ["jace.company", "jaceo.vercel.app"] },
 ];
 export const WEBSITE: Social = { id: "website", name: "Website", icon: "🌐", start: "https://" };
 

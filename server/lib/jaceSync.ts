@@ -1,5 +1,5 @@
 // Jace Social's direct messages and group chats, synced both ways with people's Jace messages
-// (jaceo.vercel.app's messages API). Jace's own site no longer shows its messages, so this is
+// (jace.company's messages API). Jace's own site no longer shows its messages, so this is
 // where people read them now.
 //
 //   connect   "Sign in with Jace" asks for the messages scope; the access token (365 days, no
