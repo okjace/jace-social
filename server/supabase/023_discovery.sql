@@ -35,4 +35,8 @@ create table if not exists server_apps (
 );
 alter table server_apps enable row level security;   -- the server only (no policies)
 
+grant select, insert, update, delete on server_apps to service_role;
+grant usage, select on all sequences in schema public to service_role;
+revoke all on server_apps from anon, authenticated;
+
 notify pgrst, 'reload schema';

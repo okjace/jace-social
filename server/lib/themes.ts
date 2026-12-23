@@ -30,8 +30,13 @@ async function shape(rows: Row[], viewer: Profile) {
   }));
 }
 
-function missingTable(error: { message?: string } | null) {
-  if (error) throw new ApiError(503, "The Theme Store isn't set up yet - run supabase/022_themes.sql");
+function missingTable(error: { message?: string; code?: string } | null) {
+  if (!error) return;
+  if (error.code === "42P01" || error.code === "PGRST205" || /does not exist|schema cache/i.test(error.message ?? ""))
+    throw new ApiError(503, "The Theme Store isn't set up yet - run supabase/022_themes.sql");
+  if (error.code === "42501" || /permission denied/i.test(error.message ?? ""))
+    throw new ApiError(503, "The Theme Store can't reach its table yet - run supabase/024_grants.sql");
+  throw new ApiError(500, `The Theme Store had a problem: ${error.message ?? "unknown"}`);
 }
 
 /** The store: published themes (search by name or description; popular, new or verified first). */

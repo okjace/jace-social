@@ -17,4 +17,8 @@ create index if not exists polyplus_links_issued on polyplus_links(issued_at);
 
 alter table polyplus_links enable row level security;   -- the server only (no policies)
 
+grant select, insert, update, delete on polyplus_links to service_role;
+grant usage, select on all sequences in schema public to service_role;
+revoke all on polyplus_links from anon, authenticated;
+
 notify pgrst, 'reload schema';

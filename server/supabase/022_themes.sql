@@ -27,4 +27,8 @@ alter table reports add column if not exists item_id text;
 
 alter table themes enable row level security;   -- the server only (no policies)
 
+grant select, insert, update, delete on themes to service_role;
+grant usage, select on all sequences in schema public to service_role;
+revoke all on themes from anon, authenticated;
+
 notify pgrst, 'reload schema';
