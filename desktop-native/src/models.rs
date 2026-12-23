@@ -1,0 +1,380 @@
+//! What the API sends, mirroring `server/lib/client.ts`. Everything the server might leave out has a
+//! default, and unknown fields are ignored, so a newer server never breaks an older app.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Activity {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub version: Option<String>,
+    pub loader: Option<String>,
+    pub server: Option<String>,
+    pub world: Option<String>,
+    pub modpack: Option<String>,
+    pub instance: Option<String>,
+    pub details: Option<String>,
+    pub state: Option<String>,
+    pub started_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Person {
+    pub uuid: String,
+    pub name: String,
+    pub online: bool,
+    pub status: String,
+    pub activity: Option<Activity>,
+    pub last_seen: Option<String>,
+    pub custom_status: Option<String>,
+    pub status_emoji: Option<String>,
+    pub minecraft_name: Option<String>,
+    pub jace_name: Option<String>,
+    pub handle: Option<String>,
+    pub avatar_url: Option<String>,
+    pub display_name: Option<String>,
+    pub nickname: Option<String>,
+    pub unread: Option<u32>,
+    pub is_bot: Option<bool>,
+    pub official: Option<bool>,
+    pub roles: Option<Vec<String>>,
+    pub accent_color: Option<String>,
+}
+
+impl Person {
+    pub fn shown_name(&self) -> &str {
+        for n in [&self.nickname, &self.display_name].into_iter().flatten() {
+            if !n.is_empty() {
+                return n;
+            }
+        }
+        &self.name
+    }
+
+    /// The coloured dot: online / idle / dnd / offline.
+    pub fn presence(&self) -> &str {
+        if !self.online || self.status == "invisible" || self.status == "offline" {
+            "offline"
+        } else if self.status.is_empty() {
+            "online"
+        } else {
+            &self.status
+        }
+    }
+
+    /// One line under the name, like the website's `shortActivity`.
+    pub fn short_activity(&self) -> String {
+        if let Some(c) = self.custom_status.as_deref().filter(|c| !c.is_empty()) {
+            return match self.status_emoji.as_deref().filter(|e| !e.is_empty()) {
+                Some(e) => format!("{e} {c}"),
+                None => c.to_string(),
+            };
+        }
+        if !self.online {
+            return "Offline".into();
+        }
+        match &self.activity {
+            Some(a) if a.kind == "hosting" => match &a.world {
+                Some(w) => format!("Hosting \"{w}\""),
+                None => "Hosting a world".into(),
+            },
+            Some(a) if a.kind == "playing" => {
+                let mut s = "Playing Minecraft".to_string();
+                if let Some(v) = &a.version {
+                    s += &format!(" {v}");
+                }
+                if let Some(sv) = &a.server {
+                    s += &format!(" on {sv}");
+                }
+                s
+            }
+            Some(a) if a.kind == "launcher" => "In Jace Launcher".into(),
+            _ => match self.presence() {
+                "idle" => "Idle".into(),
+                "dnd" => "Do Not Disturb".into(),
+                _ => "Online".into(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Realtime {
+    pub url: String,
+    pub key: String,
+}
+
+/// Settings that follow you to every device (the subset the desktop app uses).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Settings {
+    pub theme: Option<String>,
+    pub theme_vars: Option<HashMap<String, String>>,
+    pub accent: Option<String>,
+    pub font_scale: Option<f32>,
+    pub compact: Option<bool>,
+    pub reduce_motion: Option<bool>,
+    pub sounds: Option<bool>,
+    pub desktop_notifications: Option<bool>,
+    pub notify: Option<String>,
+    pub muted: Option<Vec<String>>,
+    pub time_format: Option<String>,
+    pub send_on_enter: Option<bool>,
+    pub link_warning: Option<bool>,
+    pub trusted_domains: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Me {
+    pub uuid: String,
+    pub name: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub status: String,
+    pub custom_status: Option<String>,
+    pub status_emoji: Option<String>,
+    pub handle: Option<String>,
+    pub minecraft_name: Option<String>,
+    pub jace_name: Option<String>,
+    pub inbox: String,
+    pub realtime: Realtime,
+    pub settings: Settings,
+    pub is_bot: Option<bool>,
+}
+
+impl Me {
+    pub fn shown_name(&self) -> &str {
+        self.display_name.as_deref().filter(|n| !n.is_empty()).unwrap_or(&self.name)
+    }
+    pub fn as_person(&self) -> Person {
+        Person {
+            uuid: self.uuid.clone(),
+            name: self.name.clone(),
+            online: self.status != "invisible",
+            status: self.status.clone(),
+            custom_status: self.custom_status.clone(),
+            status_emoji: self.status_emoji.clone(),
+            avatar_url: self.avatar_url.clone(),
+            display_name: self.display_name.clone(),
+            handle: self.handle.clone(),
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct FriendsData {
+    pub friends: Vec<Person>,
+    pub incoming: Vec<Person>,
+    pub outgoing: Vec<Person>,
+    /// the official Jace bot (always first in direct messages)
+    pub jace: Option<Person>,
+    /// people you chat with who aren't friends
+    pub others: Option<Vec<Person>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Attachment {
+    pub url: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub mime: String,
+    pub size: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+}
+
+impl Attachment {
+    pub fn is_image(&self) -> bool {
+        self.mime.starts_with("image/")
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Embed {
+    pub url: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub image: Option<String>,
+    pub site: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Reaction {
+    pub emoji: String,
+    pub count: u32,
+    pub me: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Message {
+    pub id: i64,
+    pub sender: Option<String>,
+    pub body: String,
+    pub created_at: String,
+    pub edited_at: Option<String>,
+    pub kind: Option<String>,
+    pub reply_to: Option<i64>,
+    pub attachments: Option<Vec<Attachment>>,
+    pub embeds: Option<Vec<Embed>>,
+    pub reactions: Option<Vec<Reaction>>,
+    pub mentions: Option<Vec<String>>,
+    pub mention_roles: Option<Vec<String>>,
+    pub mention_everyone: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ReplyPreview {
+    pub id: i64,
+    pub sender: Option<String>,
+    pub body: String,
+    pub attachments: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct MessagesPage {
+    pub messages: Vec<Message>,
+    pub replies: Option<HashMap<String, ReplyPreview>>,
+    pub people: Option<HashMap<String, Person>>,
+    pub perms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub owner: Option<String>,
+    pub members: Vec<Person>,
+    pub unread: u32,
+    pub last_message_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ServerItem {
+    pub id: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub unread: u32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Channel {
+    pub id: String,
+    pub name: String,
+    pub topic: Option<String>,
+    pub kind: Option<String>,
+    pub parent_id: Option<String>,
+    pub position: Option<i64>,
+    pub unread: Option<u32>,
+    pub perms: Option<i64>,
+}
+
+impl Channel {
+    pub fn kind(&self) -> &str {
+        self.kind.as_deref().unwrap_or("text")
+    }
+    /// Text and announcement channels open here; the rest (voice, forums...) open in the browser.
+    pub fn is_chat(&self) -> bool {
+        matches!(self.kind(), "text" | "announcement")
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Role {
+    pub id: String,
+    pub name: String,
+    pub color: Option<String>,
+    pub position: i64,
+    pub hoist: Option<bool>,
+    pub is_default: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ServerInfo {
+    pub id: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub description: Option<String>,
+    pub owner: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ServerDetail {
+    pub server: ServerInfo,
+    pub perms: Option<i64>,
+    pub roles: Vec<Role>,
+    pub channels: Vec<Channel>,
+    pub members: Vec<Person>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SignedIn {
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct JaceStart {
+    pub url: String,
+    pub state: String,
+    pub poll_key: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DeviceCode {
+    pub user_code: String,
+    pub verification_uri: String,
+    pub interval: Option<u64>,
+    pub ticket: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UploadSlot {
+    #[serde(default)]
+    pub provider: Option<String>,
+    pub url: String,
+    pub upload_url: String,
+    #[serde(default)]
+    pub headers: Option<HashMap<String, String>>,
+}
+
+/// Where messages go: a friend (direct messages) or a channel (group chat or server channel).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Target {
+    Direct(String),
+    Channel(String),
+}
+
+impl Target {
+    pub fn key(&self) -> String {
+        match self {
+            Target::Direct(u) => format!("dm:{u}"),
+            Target::Channel(c) => format!("ch:{c}"),
+        }
+    }
+}
+
+/// The Jace bot's "delete my account" answers carry a marker the website turns into a button.
+pub fn without_bot_marks(text: &str) -> String {
+    text.replace("[[delete-account-now]]", "").replace("[[delete-account]]", "").trim().to_string()
+}

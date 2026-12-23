@@ -1,0 +1,162 @@
+# The native desktop app (desktop-native/: Rust + egui, no web view).
+#
+# Every push and pull request that touches desktop-native/ builds it for Linux, Windows and macOS,
+# runs its tests and takes screenshots of its screens against the mock API.
+# Releasing is automatic: when desktop-native/Cargo.toml's version has no native-v<version> tag yet
+# and this is main, the builds are published as a GitHub Release tagged native-v<version> (never
+# marked "Latest", so the Python desktop app's app-v* releases and its updater are untouched).
+# So to release: bump the version (and desktop-native/CHANGELOG.md) and push.
+name: Desktop app (native)
+
+on:
+  push:
+    paths: ["desktop-native/**", ".github/workflows/desktop-native.yml"]
+  pull_request:
+    paths: ["desktop-native/**", ".github/workflows/desktop-native.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-native-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: desktop-native
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          TAG="native-v$VERSION"
+          RELEASE=false
+          if [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || RELEASE=true
+          fi
+          echo "version $VERSION, tag $TAG, release: $RELEASE"
+          { echo "version=$VERSION"; echo "tag=$TAG"; echo "release=$RELEASE"; } >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: plan
+    runs-on: ubuntu-22.04          # an older glibc, so the binary runs on older distros too
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop-native }
+      - name: Tests
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Package (tar.gz + AppImage)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2
+          packaging/linux/build.sh
+      - name: Size
+        run: ls -l target/release/jace-social dist/
+      - name: Screenshots against the mock API
+        continue-on-error: true    # a software-OpenGL X server on CI; doesn't hold up releases
+        run: |
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 >/dev/null
+          python3 ../native-test/mock_api.py 8787 & python3 test/mock_realtime.py 8790 &
+          sleep 1
+          unset WAYLAND_DISPLAY
+          JACE_SHOTS=shots JACE_API_BASE=http://127.0.0.1:8787 JACE_TOKEN=test JACE_REALTIME_URL=http://127.0.0.1:8790 \
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -s "-screen 0 1280x800x24" target/release/jace-social
+          ls shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-native
+          path: desktop-native/shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-linux
+          path: desktop-native/dist/*
+
+  windows:
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop-native }
+      - name: Tests
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Package (zip)
+        shell: pwsh
+        run: |
+          $v = "${{ needs.plan.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Copy-Item target/release/jace-social.exe "stage/Jace Social.exe"
+          Compress-Archive -Path "stage/*" -DestinationPath "dist/JaceSocialNative-$v-windows-x86_64.zip"
+          Get-ChildItem dist, target/release/jace-social.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-windows
+          path: desktop-native/dist/*
+
+  macos:
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop-native }
+      - name: Tests
+        run: cargo test --locked
+      - name: Build and package (universal .app in a .dmg)
+        run: packaging/macos/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-macos
+          path: desktop-native/dist/*
+
+  release:
+    needs: [plan, linux, windows, macos]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          # this version's section of the changelog
+          awk -v v="$VERSION" '/^## /{p = ($2 == v)} p && !/^## /' CHANGELOG.md > notes.md
+          ls -l ../files
+          gh release create "$TAG" ../files/* --title "Jace Social for desktop (native) $VERSION" \
+            --notes-file notes.md --target "${{ github.sha }}" --latest=false
