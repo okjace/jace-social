@@ -145,7 +145,7 @@ jobs:
 
   ios:
     runs-on: ${{ inputs.macos }}
-    timeout-minutes: 40
+    timeout-minutes: 80   # (Intel runners, used for pull requests, take about twice as long)
     defaults:
       run:
         working-directory: ios
