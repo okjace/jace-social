@@ -271,7 +271,7 @@ private struct AccountSettings: View {
     @EnvironmentObject var session: Session
     @State private var note = ""
     @State private var device: DeviceCode?
-    @State private var linkURL: WebPage?
+    @State private var linkURL: SheetPage?
     @State private var unlink = false
 
     var body: some View {
@@ -336,7 +336,7 @@ private struct AccountSettings: View {
         Task {
             do {
                 let start = try await store.api.linkJace()
-                linkURL = URL(string: start.url).map(WebPage.init)
+                linkURL = URL(string: start.url).map(SheetPage.init)
                 note = "Finish in the browser…"
                 for _ in 0..<150 {
                     try await Task.sleep(nanoseconds: 2_000_000_000)

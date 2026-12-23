@@ -10,7 +10,7 @@ struct SignInView: View {
     @State private var busy: String?
     @State private var error: String?
     @State private var code: DeviceCode?
-    @State private var browser: WebPage?
+    @State private var browser: SheetPage?
     @State private var shown = false
     @State private var work: Task<Void, Never>?
     @State private var sheet = WebSignIn()
@@ -53,7 +53,7 @@ struct SignInView: View {
                     Text("Go to \(dc.verification_uri) and enter this code:").multilineTextAlignment(.center)
                     Text(dc.user_code).font(.system(.largeTitle, design: .monospaced).weight(.bold)).textSelection(.enabled)
                         .padding(.horizontal, 18).padding(.vertical, 8).jaceGlassCapsule()
-                    Button("Open microsoft.com/link") { browser = URL(string: dc.verification_uri).map(WebPage.init) }
+                    Button("Open microsoft.com/link") { browser = URL(string: dc.verification_uri).map(SheetPage.init) }
                         .jaceProminentButton()
                 }
                 .transition(.scale.combined(with: .opacity))
@@ -160,7 +160,7 @@ struct SignInView: View {
 }
 
 /// A web page to show in a sheet.
-struct WebPage: Identifiable {
+struct SheetPage: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
 }
