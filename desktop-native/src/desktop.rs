@@ -255,13 +255,13 @@ mod tray {
             menu.append(&quit).ok()?;
             let (open_id, quit_id) = (open.id().clone(), quit.id().clone());
             let s = sink.clone();
-            MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+            let _ = MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
                 if e.id == open_id {
                     s(DesktopCmd::Show);
                 } else if e.id == quit_id {
                     s(DesktopCmd::Quit);
                 }
-            }));
+            })));
             let s = sink.clone();
             TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
                 if let TrayIconEvent::DoubleClick { .. } = e {
