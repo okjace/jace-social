@@ -4,6 +4,7 @@
 // notifications and updates).
 import { Reports, ReportModal, type ReportTarget } from "./Moderation";
 import { Forum } from "./Forum";
+import { startPerf } from "@/lib/perf";
 import { Discover } from "./Discover";
 import { NewChannelModal } from "./NewChannel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -82,6 +83,7 @@ export default function SocialApp({ inviteCode }: { inviteCode?: string }) {
   }, [token]);
 
   useEffect(() => { if (me) applySettings(me.settings ?? {}); }, [me?.settings]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { startPerf(); }, []);          // lite mode on slow devices (lib/perf.ts)
   // Saving your profile answers with your profile only (no appeals / jace_staff / jace_messages):
   // merge it into what we have instead of losing those.
   const mergeMe = useCallback((m: Me) => setMe((prev) => (prev && prev.uuid === m.uuid ? { ...prev, ...m } : m)), []);

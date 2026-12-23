@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Settings } from "@/lib/client";
+import { perfMode, setPerfMode, type PerfMode } from "@/lib/perf";
 import { applySettings, THEME_NAMES } from "@/lib/theme";
 import { THEME_GROUPS, THEME_VARS, type ThemeVar } from "@/lib/themeVars";
 import { ReportModal } from "./Moderation";
@@ -50,6 +51,7 @@ export function ThemeSection({ s, set, onError }: { s: Settings; set: (p: Settin
   const [editing, setEditing] = useState<Draft | null>(null);
   const custom = !!(s.theme_name || Object.keys(s.theme_vars ?? {}).filter((k) => k !== "--glassiness").length || s.theme_css);
   const [glass, setGlass] = useState(() => Math.round(parseFloat(s.theme_vars?.["--glassiness"] ?? "54")));
+  const [perf, setPerf] = useState<PerfMode>(() => perfMode());
   return <>
     <div className="theme-current">
       <ThemePreview base={s.theme === "system" ? "dark" : (s.theme ?? "dark")} vars={s.theme_vars ?? {}} />
@@ -67,6 +69,13 @@ export function ThemeSection({ s, set, onError }: { s: Settings; set: (p: Settin
         onChange={(e) => { const v = Number(e.target.value); setGlass(v); applySettings({ ...s, theme_vars: { ...(s.theme_vars ?? {}), "--glassiness": `${v}%` } }); }}
         onPointerUp={() => void set({ theme_vars: { ...(s.theme_vars ?? {}), "--glassiness": `${glass}%` } })}
         onKeyUp={() => void set({ theme_vars: { ...(s.theme_vars ?? {}), "--glassiness": `${glass}%` } })} />
+    </label>
+    <label>Performance (this device)
+      <select value={perf} onChange={(e) => { const m = e.target.value as PerfMode; setPerf(m); setPerfMode(m); }}>
+        <option value="auto">Automatic - simpler effects if this device is slow</option>
+        <option value="smooth">Smooth - no blur, fewer animations</option>
+        <option value="pretty">Pretty - all the glass and animations</option>
+      </select>
     </label>
     <button className="btn primary theme-store-btn" onClick={() => setStore(true)}>✨ Theme Store - browse, make and share themes</button>
     {store && <ThemeStore s={s} set={set} onError={onError} onClose={() => setStore(false)} onEdit={(d) => { setStore(false); setEditing(d); }} />}

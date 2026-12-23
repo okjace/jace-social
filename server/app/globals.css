@@ -1126,3 +1126,14 @@ body::before { animation: none !important; filter: none; inset: 0; }
 html:not([data-motion="reduce"]) .badge, html:not([data-motion="reduce"]) .btn.primary,
 html:not([data-motion="reduce"]) .avatar .dot.online { animation: none !important; }
 .discover-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-strong); }
+
+/* ===== Lite mode (lib/perf.ts): slow devices, or Settings -> Appearance -> Performance -> Smooth =====
+   No blur anywhere (the costliest effect without a graphics card), slightly more solid panels instead,
+   and no entrance animations. Colours, layout and theme stay the same. */
+@keyframes panel-in { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+html[data-lite="1"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-lite="1"] { --glass: color-mix(in srgb, var(--panel) 88%, transparent); --glass-strong: color-mix(in srgb, var(--panel) 94%, transparent);
+  --glass-soft: color-mix(in srgb, var(--panel2) 70%, transparent); }
+html[data-lite="1"] :is(.app > *, .msg, .main > *, .discover-card, .tour-slide, .modal, .backdrop) { animation: none !important; }
+html[data-lite="1"] :is(.app > *, .modal, .btn, input, textarea, .side-item, .rail-item, .msg) { transition-duration: .1s !important; }
+html[data-lite="1"] .tour-glow { filter: none; opacity: .25; }
