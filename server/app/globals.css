@@ -1157,3 +1157,38 @@ html[data-lite="1"] .tour-glow { filter: none; opacity: .25; }
 .mc-players { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; }
 .mc-head { width: 20px; height: 20px; border-radius: 4px; image-rendering: pixelated; }
 .mc-tag { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: #5c9e31; color: #fff; letter-spacing: .03em; }
+
+/* ===== Server onboarding animations (components/Onboarding.tsx; the official server gets the tour's glows, logo and confetti) ===== */
+.onboard-step { display: grid; gap: 16px; align-content: start; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"]):not([data-lite="1"]) {
+    & .onboard-hero .onboard-icon { display: inline-block; animation: pop-in .55s cubic-bezier(.2, .9, .3, 1.4) both; }
+    & .onboard-hero h1, & .onboard-hero > p { animation: rise .5s ease both; animation-delay: .12s; }
+    & .onboard-hero > p { animation-delay: .2s; }
+    & .onboard-steps li { animation: rise .4s ease both; transition: background .3s, color .3s, border-color .3s, transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+    & .onboard-steps li.on { transform: scale(1.08); }
+    & .onboard-step { animation: slide-from-right .45s cubic-bezier(.2, .8, .2, 1) both; }
+    & .onboard-step > * { animation: rise .45s ease both; }
+    & .onboard-step > :nth-child(2) { animation-delay: .07s; } & .onboard-step > :nth-child(3) { animation-delay: .14s; } & .onboard-step > :nth-child(4) { animation-delay: .21s; }
+    & .onboard-step .answer { animation: answer-pop .4s cubic-bezier(.2, .9, .3, 1.4) both; animation-delay: calc(.15s + var(--i, 0) * .05s);
+      transition: transform .15s cubic-bezier(.3, 1.8, .5, 1), background .15s, border-color .15s, box-shadow .2s; }
+    & .onboard-step .answer:hover { transform: translateY(-2px); }
+    & .onboard-step .answer.on { transform: scale(1.04); box-shadow: 0 0 22px -6px var(--green); }
+    & .onboard-step .welcome-channel { animation: channel-in .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(.2s + var(--i, 0) * .08s);
+      transition: transform .15s, border-color .15s; }
+    & .onboard-step .welcome-channel:hover { transform: translateX(4px); }
+    & .onboard-foot .btn.primary:not(:disabled) { animation: rise .4s ease both .3s; }
+  }
+}
+@keyframes answer-pop { from { opacity: 0; transform: scale(.8) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes channel-in { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+/* the official server: glows behind everything, the floating logo, confetti on the welcome step */
+.onboard-full.official { overflow: clip; }   /* (hidden still lets focus scroll it: the glows reach past the edges) */
+.onboard-full.official .tour-glow { z-index: -1; }
+.onboard-full.official .onboard-hero { background: transparent !important; }
+.onboard-full.official .art-logo { height: 120px; width: 120px; }
+.onboard-full.official .art-logo svg { width: 100px; height: 100px; }
+.onboard-full.official .art-done { height: 120px; width: 100%; justify-self: center; }
+.onboard-full.official .art-done span { font-size: 64px; }
+.onboard-full .grad { background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 30%, var(--purple))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[data-lite="1"] .onboard-full.official .tour-glow { display: none; }

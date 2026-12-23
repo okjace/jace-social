@@ -58,7 +58,7 @@ function TourFrame({ steps, step, setStep, children, foot, onSkip }: {
 
 // --- little animated pictures for each step ------------------------------------------------------------
 
-function ArtLogo() {
+export function ArtLogo() {
   return <div className="art art-logo"><svg viewBox="0 0 48 48" aria-hidden><path d="M16 12h16a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6H22l-8.5 7 1.4-7.1A6 6 0 0 1 10 26v-8a6 6 0 0 1 6-6z" /></svg>
     {[0, 1, 2, 3, 4, 5].map((i) => <i key={i} style={{ ["--i" as string]: i }} />)}</div>;
 }
@@ -79,7 +79,7 @@ function ArtServers() {
 function ArtMinecraft() {
   return <div className="art art-mc">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} className={`b${(i * 7) % 4}`} />)}</div>;
 }
-function ArtDone() {
+export function ArtDone() {
   return <div className="art art-done">{Array.from({ length: 24 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} />)}<span>🎉</span></div>;
 }
 

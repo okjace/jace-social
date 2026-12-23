@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type ServerDetail } from "@/lib/client";
 import { Markdown } from "./Markdown";
 import { Avatar } from "./ui";
+import { ArtDone, ArtLogo } from "./Tour";
 
 type Err = (m: string) => void;
 
@@ -33,15 +34,18 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError, myRol
   const steps = [...(s.rules ? ["rules" as const] : []), ...(questions.length ? ["questions" as const] : []), "welcome" as const];
   const label = { rules: "Rules", questions: "About you", welcome: "Welcome" };
   // the whole screen: the server's banner (or its colour) on top, the step in the middle, buttons at the bottom
+  // the official Jace Social server: the tour's glows, the floating logo and confetti
+  const official = !!(s as { official?: boolean }).official;
   return (
-    <div className="onboard-full" role="dialog" aria-modal="true" aria-label={`Welcome to ${s.name}`}>
+    <div className={`onboard-full${official ? " official" : ""}`} role="dialog" aria-modal="true" aria-label={`Welcome to ${s.name}`}>
+      {official && <><div className="tour-glow a" aria-hidden /><div className="tour-glow b" aria-hidden /><div className="tour-glow c" aria-hidden /></>}
       <header className="onboard-hero" style={{
         background: s.banner_url ? `linear-gradient(180deg, rgba(0,0,0,.15), var(--bg) 96%), center / cover url(${s.banner_url})`
           : `linear-gradient(180deg, ${s.accent_color ?? "#1f2a24"}, var(--bg) 96%)`,
       }}>
         {canClose && <button className="icon-btn onboard-close" aria-label="Close" onClick={onDone}>✕</button>}
-        <Avatar p={{ name: s.name, avatar_url: s.icon_url }} size={88} />
-        <h1>Welcome to {s.name}</h1>
+        {official ? <ArtLogo /> : <span className="onboard-icon"><Avatar p={{ name: s.name, avatar_url: s.icon_url }} size={88} /></span>}
+        <h1>Welcome to {official ? <span className="grad">{s.name}</span> : s.name}</h1>
         {s.description && <p className="muted">{s.description}</p>}
         {steps.length > 1 && (
           <ol className="onboard-steps">
@@ -50,6 +54,7 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError, myRol
         )}
       </header>
       <main className="onboard-body onboarding">
+        <div key={step} className="onboard-step">
         {step === "rules" && <>
           <h2>Server rules</h2>
           <div className="card rules"><Markdown text={s.rules ?? ""} mentions={{ people: {}, roles: detail.roles }} /></div>
@@ -61,7 +66,7 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError, myRol
             <div className="answer-grid">
               {q.options.map((o, k) => {
                 const on = answers[i]?.includes(k);
-                return <button key={k} className={`answer${on ? " on" : ""}`} onClick={() => setAnswers(answers.map((a, j) => j !== i ? a : q.multiple ? (on ? a.filter((x) => x !== k) : [...a, k]) : [k]))}>
+                return <button key={k} className={`answer${on ? " on" : ""}`} style={{ ["--i" as string]: k }} onClick={() => setAnswers(answers.map((a, j) => j !== i ? a : q.multiple ? (on ? a.filter((x) => x !== k) : [...a, k]) : [k]))}>
                   {o.emoji && <span>{o.emoji}</span>} {o.label}</button>;
               })}
             </div>
@@ -70,14 +75,16 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError, myRol
         {step === "welcome" && <>
           {s.welcome?.message && <p className="onboard-message">{s.welcome.message}</p>}
           {welcomeChannels.length > 0 && <h2>Start here</h2>}
-          {welcomeChannels.map((w) => (
-            <button key={w.id} className="welcome-channel" onClick={() => { onOpenChannel(w.id); onDone(); }}>
+          {official && <ArtDone />}
+          {welcomeChannels.map((w, k) => (
+            <button key={w.id} className="welcome-channel" style={{ ["--i" as string]: k }} onClick={() => { onOpenChannel(w.id); onDone(); }}>
               <span className="welcome-emoji">{w.emoji || "#"}</span>
               <span className="grow"><b>#{w.channel!.name}</b>{w.description && <span className="muted small">{w.description}</span>}</span>
               <span>›</span>
             </button>
           ))}
         </>}
+        </div>
       </main>
       <footer className="onboard-foot">
         {step === "rules" && <button className="btn primary" disabled={!agreed} onClick={() => (questions.length ? setStep("questions") : void submit())}>Continue</button>}
