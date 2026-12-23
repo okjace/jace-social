@@ -2,11 +2,11 @@
 // Your look: theme, accent color, text size, compact mode and less motion (Settings ->
 // Appearance). Saved with your account, applied by swapping the CSS variables in globals.css.
 import type { Settings } from "./client";
-import { cleanCss, cleanVars, THEME_VARS } from "./themeVars";
+import { cleanCss, cleanVars, FONTS, THEME_VARS } from "./themeVars";
 
 type Palette = Record<string, string>;
 
-export type BuiltinTheme = "dark" | "light" | "midnight" | "forest" | "sunset" | "ocean" | "neon" | "mono" | "sakura" | "aurora" | "studio" | "zen";
+export type BuiltinTheme = "dark" | "light" | "midnight" | "forest" | "sunset" | "ocean" | "neon" | "mono" | "sakura" | "aurora" | "studio" | "zen" | "terminal" | "arcade";
 const THEMES: Record<BuiltinTheme, Palette> = {
   dark: {},   // the defaults in globals.css (glass + glow)
   sunset: {
@@ -47,6 +47,22 @@ const THEMES: Record<BuiltinTheme, Palette> = {
     "--deep": "#0a0d0c", "--hover": "#1a201e", "--float": "#161b19", "--me-bg": "#0d1110", "--btn": "#212826", "--btn-hover": "#29312e",
     "--btn-line": "#313a37", "--muted": "#96a39e", "--green": "#9fd8b5", "--accent-hover": "#bde6cc", "--on-accent": "#0b1510",
     "--glow-strength": "55%", "--layout": "focus", "--panel-radius": "28px", "--panel-gap": "16px", "--font-size": "16px", "--msg-gap": "5px",
+  },
+  terminal: { // Edge to edge, green on black, monospace
+    "--bg": "#050805", "--bg2": "#060a06", "--panel": "#081008", "--panel2": "#0c160c", "--line": "#143214", "--line2": "#1a401a",
+    "--deep": "#020402", "--hover": "#0c180c", "--float": "#081008", "--me-bg": "#050a05", "--btn": "#0f1f0f", "--btn-hover": "#142a14",
+    "--btn-line": "#1f4a1f", "--text": "#b6ffb6", "--muted": "#5fbf5f", "--gray": "#3f8f3f", "--green": "#39ff6a", "--accent-hover": "#7dff9c",
+    "--on-accent": "#021004", "--glow-strength": "40%", "--glow-b-color": "#39ff6a", "--glow-c-color": "#0aa82e",
+    "--layout": "wide", "--font": '"JetBrains Mono", ui-monospace, monospace', "--font-heading": '"VT323", ui-monospace, monospace',
+    "--control-radius": "2px", "--radius": "4px", "--rail-item-radius": "6px",
+  },
+  arcade: {   // Top bar, pixel headings, bright and loud
+    "--bg": "#120b2a", "--bg2": "#160d33", "--panel": "#1c1240", "--panel2": "#24184f", "--line": "#33246b", "--line2": "#3d2b7d",
+    "--deep": "#0a0619", "--hover": "#22174b", "--float": "#1b113d", "--me-bg": "#110a28", "--btn": "#2a1c5c", "--btn-hover": "#34236e",
+    "--btn-line": "#45308c", "--muted": "#a99ad6", "--green": "#ffd23f", "--accent-hover": "#ffe27a", "--on-accent": "#1a1200",
+    "--glow-a-color": "#ff3fa4", "--glow-b-color": "#3fd8ff", "--glow-c-color": "#ffd23f", "--glow-strength": "170%",
+    "--layout": "top", "--font": '"Rubik", system-ui, sans-serif', "--font-heading": '"Press Start 2P", "VT323", ui-monospace, monospace',
+    "--rail-item-radius": "10px",
   },
   mono: {
     "--bg": "#101010", "--bg2": "#141414", "--panel": "#1a1a1a", "--panel2": "#222222", "--line": "#2c2c2c", "--line2": "#333333",
@@ -125,6 +141,17 @@ export function applySettings(s: Settings) {
   const own = cleanVars(s.theme_vars);
   for (const [k, v] of Object.entries(own)) root.style.setProperty(k, v);
   root.dataset.layout = own["--layout"] ?? palette["--layout"] ?? "classic";
+  // "How glassy": one slider for the panels' see-through and the blur (any of those set on their own wins)
+  const glassy = own["--glassiness"] ?? palette["--glassiness"];
+  if (glassy) {
+    const g = Math.max(0, Math.min(100, parseFloat(glassy)));
+    const set = (k: string, v: string) => { if (!(k in own) && !(k in palette)) root.style.setProperty(k, v); };
+    set("--glass-alpha", `${100 - g}%`);
+    set("--glass-strong-alpha", `${Math.round(100 - g * 0.66)}%`);
+    set("--glass-soft-alpha", `${Math.round(100 - g * 1.02)}%`);
+    set("--blur-px", `${Math.round(g * 0.42)}px`);
+  }
+  loadFonts([own["--font"] ?? palette["--font"], own["--font-heading"] ?? palette["--font-heading"]]);
   applyStyle("theme-css", cssDisabled() ? "" : cleanCss(s.theme_css ?? ""));
   applyCustomCss(s.custom_css ?? "");
   root.dataset.theme = theme;
@@ -135,6 +162,16 @@ export function applySettings(s: Settings) {
 }
 
 const THEME_KEYS = THEME_VARS.map((v) => v.key);
+
+/** The theme's fonts from Google Fonts - one stylesheet, only while a theme uses them. */
+function loadFonts(values: (string | undefined)[]) {
+  const families = [...new Set(values.map((v) => FONTS.find((f) => f.value === v)?.google).filter((g): g is string => !!g))];
+  let link = document.getElementById("theme-fonts") as HTMLLinkElement | null;
+  if (!families.length) { link?.remove(); return; }
+  const href = `https://fonts.googleapis.com/css2?${families.map((f) => `family=${f}`).join("&")}&display=swap`;
+  if (!link) { link = document.createElement("link"); link.id = "theme-fonts"; link.rel = "stylesheet"; document.head.appendChild(link); }
+  if (link.href !== href) link.href = href;
+}
 function applyStyle(id: string, css: string) {
   let el = document.getElementById(id) as HTMLStyleElement | null;
   if (!css.trim()) { el?.remove(); return; }
@@ -162,6 +199,8 @@ export const THEME_NAMES: [NonNullable<Settings["theme"]>, string, string][] = [
   ["ocean", "Ocean", "radial-gradient(circle at 25% 30%, #2fa8ff77, transparent 60%), radial-gradient(circle at 80% 20%, #3cf0d066, transparent 60%), #122129"],
   ["neon", "Neon", "radial-gradient(circle at 25% 30%, #ff2bd699, transparent 60%), radial-gradient(circle at 80% 20%, #2bf3ff88, transparent 60%), #141024"],
   ["mono", "Mono", "#1a1a1a"],
+  ["terminal", "Terminal · Edge", "linear-gradient(transparent 0 48%, #39ff6a22 48% 52%, transparent 52%), #050805"],
+  ["arcade", "Arcade · Top bar", "radial-gradient(circle at 25% 70%, #ff3fa499, transparent 60%), radial-gradient(circle at 80% 70%, #3fd8ff88, transparent 60%), linear-gradient(#ffffff22 0 20%, transparent 20%), #1c1240"],
   ["aurora", "Aurora · Dock", "radial-gradient(circle at 25% 30%, #2cf0b488, transparent 60%), radial-gradient(circle at 80% 20%, #8a5cff77, transparent 60%), linear-gradient(transparent 78%, #ffffff22 78%), #111b24"],
   ["studio", "Studio · Mirror", "radial-gradient(circle at 75% 30%, #f0a23c88, transparent 60%), linear-gradient(90deg, transparent 72%, #ffffff22 72%), #201b15"],
   ["zen", "Zen · Focus", "radial-gradient(circle at 50% 40%, #9fd8b555, transparent 65%), #171c1a"],

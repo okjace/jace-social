@@ -43,7 +43,7 @@ const soundChoice = (v: unknown) => (typeof v === "string" && (/^builtin:[a-z]{2
 
 // Private settings that follow you to every device. Unknown keys are dropped.
 const SETTINGS: Record<string, (v: unknown) => unknown> = {
-  theme: (v) => (["dark", "light", "midnight", "forest", "sunset", "ocean", "neon", "mono", "sakura", "aurora", "studio", "zen", "system"].includes(String(v)) ? v : "dark"),
+  theme: (v) => (["dark", "light", "midnight", "forest", "sunset", "ocean", "neon", "mono", "sakura", "aurora", "studio", "zen", "terminal", "arcade", "system"].includes(String(v)) ? v : "dark"),
   // your own theme or one from the Theme Store (lib/themeVars.ts): its knobs, its CSS, which one it is
   theme_vars: (v) => cleanVars(v),
   theme_css: (v) => cleanCss(v),

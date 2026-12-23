@@ -1076,3 +1076,44 @@ html[data-motion="reduce"] .tour *, html[data-motion="reduce"] .tour { animation
 .sf-need { color: var(--yellow); font-size: 11px; font-weight: 700; text-transform: uppercase; margin-left: 6px; }
 .sf-code { background: color-mix(in srgb, var(--deep) 70%, transparent); border: 1px solid var(--glass-line); border-radius: 14px; padding: 16px; overflow-x: auto; font: 13px/1.5 ui-monospace, "Cascadia Code", Menlo, monospace; white-space: pre; }
 .server-file-docs .btn { text-decoration: none; display: inline-block; }
+/* the Theme Store over Settings: its own layer on top */
+body > .backdrop { z-index: 70; }
+
+/* ===== More layouts (lib/themeVars.ts --layout) and the headings font ===== */
+h1, h2, h3, .title, .side-head, .modal h2, .discover-h, .tour h1, .tour h2 { font-family: var(--font-heading, var(--font)); }
+@media (min-width: 901px) {
+  /* Top bar: the servers along the top */
+  html[data-layout="top"] .app { grid-template-columns: var(--side-w) 1fr var(--right-w); grid-template-rows: auto minmax(0, 1fr); }
+  html[data-layout="top"] .app.no-right { grid-template-columns: var(--side-w) 1fr; }
+  html[data-layout="top"] .app > .rail { order: -1; grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; padding: 8px 12px;
+    overflow-x: auto; overflow-y: hidden; }
+  html[data-layout="top"] .rail-sep { width: 2px; height: 32px; }
+  html[data-layout="top"] .rail-update { margin-top: 0; margin-left: auto; }
+  html[data-layout="top"] .rail-item:hover { transform: translateY(2px) scale(1.06); }
+  /* Members on the left of the chat */
+  html[data-layout="members-left"] .app { grid-template-columns: var(--rail-w) var(--side-w) var(--right-w) 1fr; }
+  html[data-layout="members-left"] .app > .right { order: 3; }
+  html[data-layout="members-left"] .app > .main { order: 4; }
+  /* Compact: small and tight */
+  html[data-layout="compact"] .app { grid-template-columns: 58px 210px 1fr 220px; gap: 4px; padding: 4px; }
+  html[data-layout="compact"] .app.no-right { grid-template-columns: 58px 210px 1fr; }
+  html[data-layout="compact"] .app > :is(.rail, .sidebar, .main, .right) { border-radius: 12px; }
+  html[data-layout="compact"] .rail-item { width: 40px; height: 40px; }
+  html[data-layout="compact"] .side-item { padding: 3px 6px; }
+  html[data-layout="compact"] :is(.side-head, .main-head) { height: 42px; }
+  html[data-layout="compact"] .msg.first { margin-top: 6px; }
+  html[data-layout="compact"] body { font-size: 14px; }
+  /* Edge to edge: no gaps, no rounding - panels side by side */
+  html[data-layout="wide"] .app { gap: 0; padding: 0; }
+  html[data-layout="wide"] .app > :is(.rail, .sidebar, .main, .right) { border-radius: 0; border-width: 0 1px 0 0; box-shadow: none; }
+  /* Centered: the app in a floating window in the middle */
+  html[data-layout="centered"] body { display: grid; place-items: center; min-height: 100dvh; }
+  html[data-layout="centered"] .app { width: min(1480px, calc(100vw - 48px)); height: min(920px, calc(100dvh - 48px)); padding: var(--panel-gap);
+    border-radius: calc(var(--panel-radius) + var(--panel-gap)); background: color-mix(in srgb, var(--deep) 40%, transparent);
+    border: 1px solid var(--glass-line-strong); box-shadow: 0 40px 120px -30px var(--shadow), 0 0 80px -40px var(--green); }
+  /* Big cards: roomy and round */
+  html[data-layout="cards"] .app { gap: 18px; padding: 18px; }
+  html[data-layout="cards"] .app > :is(.rail, .sidebar, .main, .right) { border-radius: 30px; }
+  html[data-layout="cards"] .rail-item { border-radius: 18px; }
+  html[data-layout="cards"] .msg { margin: 2px 12px; padding-top: 6px; padding-bottom: 6px; border-radius: 16px; }
+}

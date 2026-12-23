@@ -48,7 +48,8 @@ export function ThemePreview({ base, vars }: { base: Base; vars: Record<string, 
 export function ThemeSection({ s, set, onError }: { s: Settings; set: (p: Settings) => Promise<void>; onError: Err }) {
   const [store, setStore] = useState(false);
   const [editing, setEditing] = useState<Draft | null>(null);
-  const custom = !!(s.theme_name || Object.keys(s.theme_vars ?? {}).length || s.theme_css);
+  const custom = !!(s.theme_name || Object.keys(s.theme_vars ?? {}).filter((k) => k !== "--glassiness").length || s.theme_css);
+  const [glass, setGlass] = useState(() => Math.round(parseFloat(s.theme_vars?.["--glassiness"] ?? "54")));
   return <>
     <div className="theme-current">
       <ThemePreview base={s.theme === "system" ? "dark" : (s.theme ?? "dark")} vars={s.theme_vars ?? {}} />
@@ -60,6 +61,13 @@ export function ThemeSection({ s, set, onError }: { s: Settings; set: (p: Settin
         vars: s.theme_vars ?? {}, css: s.theme_css ?? "", id: undefined })}>🎨 Customize</button>
       {custom && <button className="btn small" onClick={() => void set({ theme_vars: {}, theme_css: "", theme_id: null, theme_name: null })}>Stop using</button>}
     </div>
+    <label>Glass: {glass}%{" "}<span className="muted small" style={{ textTransform: "none", fontWeight: 400 }}>
+      ({glass < 15 ? "solid" : glass < 45 ? "frosted" : glass < 75 ? "glassy" : "crystal clear"})</span>
+      <input type="range" min={0} max={100} step={1} value={glass}
+        onChange={(e) => { const v = Number(e.target.value); setGlass(v); applySettings({ ...s, theme_vars: { ...(s.theme_vars ?? {}), "--glassiness": `${v}%` } }); }}
+        onPointerUp={() => void set({ theme_vars: { ...(s.theme_vars ?? {}), "--glassiness": `${glass}%` } })}
+        onKeyUp={() => void set({ theme_vars: { ...(s.theme_vars ?? {}), "--glassiness": `${glass}%` } })} />
+    </label>
     <button className="btn primary theme-store-btn" onClick={() => setStore(true)}>✨ Theme Store - browse, make and share themes</button>
     {store && <ThemeStore s={s} set={set} onError={onError} onClose={() => setStore(false)} onEdit={(d) => { setStore(false); setEditing(d); }} />}
     {editing && <ThemeEditor initial={editing} s={s} set={set} onError={onError} onClose={() => setEditing(null)} />}
@@ -79,7 +87,9 @@ function ThemeStore({ s, set, onError, onClose, onEdit }: {
   const [reporting, setReporting] = useState<StoreTheme | null>(null);
   const load = () => {
     const path = tab === "mine" ? "/themes?mine=1" : `/themes?sort=${sort}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
-    api<{ themes: StoreTheme[]; staff?: boolean }>(path).then((d) => { setList(d.themes); setStaff(!!d.staff); }).catch((e) => { setList([]); onError(e.message); });
+    api<{ themes?: StoreTheme[]; staff?: boolean }>(path)
+      .then((d) => { setList(Array.isArray(d?.themes) ? d.themes : []); setStaff(!!d?.staff); })
+      .catch((e) => { setList([]); onError(e.message); });
   };
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [tab, sort, q]);   // eslint-disable-line react-hooks/exhaustive-deps
   // trying one: shown live on the app until you keep it or undo
@@ -92,7 +102,8 @@ function ThemeStore({ s, set, onError, onClose, onEdit }: {
   }
   async function act(fn: () => Promise<unknown>) { try { await fn(); load(); } catch (e) { onError((e as Error).message); } }
   const close = () => { if (trying) applySettings(s); onClose(); };
-  return (
+  // drawn at the top of the page, above Settings (inside the frosted Settings window it would be stuck in it)
+  return createPortal(
     <Modal onClose={close} wide>
       <div className="modal-body theme-store">
         <div className="theme-store-head">
@@ -150,7 +161,8 @@ function ThemeStore({ s, set, onError, onClose, onEdit }: {
         </div>
       )}
       {reporting && <ReportModal target={{ kind: "theme", item_id: reporting.id, name: reporting.name }} onClose={() => setReporting(null)} onError={onError} />}
-    </Modal>
+    </Modal>,
+    document.body,
   );
 }
 
