@@ -26,3 +26,5 @@ jobs:
     with:
       release: false
       ios_only: true
+      # GitHub's macOS arm64 runners were full (jobs never started, December 2026): the Intel pool
+      macos: macos-15-intel

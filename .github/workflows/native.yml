@@ -26,6 +26,10 @@ on:
         description: "Only the iPhone app and its package (pull requests that change only those: ios-check.yml)"
         type: boolean
         default: false
+      macos:
+        description: "The macOS runner for the iPhone jobs (pull requests use the Intel pool when the arm64 one is full)"
+        type: string
+        default: macos-15
 
 permissions:
   contents: write
@@ -120,7 +124,7 @@ jobs:
 
   ios-kit:
     # the JaceSocialKit package on its own: builds it and runs its tests on an iPhone simulator
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -140,7 +144,7 @@ jobs:
           grep -E "Test Case .* (passed|failed)|Executed" test.log | tail -30
 
   ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos }}
     timeout-minutes: 40
     defaults:
       run:
