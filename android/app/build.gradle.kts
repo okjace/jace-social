@@ -19,7 +19,7 @@ android {
         targetSdk = 35
         versionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
         versionName = appVersion
-        buildConfigField("String", "API_BASE", "\"${System.getenv("JACE_API_BASE") ?: "https://jace-social.vercel.app"}\"")
+        buildConfigField("String", "API_BASE", "\"${System.getenv("JACE_API_BASE") ?: "https://social.jace.company"}\"")
     }
 
     signingConfigs {

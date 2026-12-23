@@ -1,4 +1,4 @@
-// jace-social.vercel.app/legal: Jace Social's Terms of Service and Privacy Policy, and Jace's (lib/legalPage.tsx).
+// social.jace.company/legal: Jace Social's Terms of Service and Privacy Policy, and Jace's (lib/legalPage.tsx).
 import type { Metadata } from "next";
 import { LegalHub } from "@/lib/legalPage";
 

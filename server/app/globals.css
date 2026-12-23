@@ -147,7 +147,7 @@ html[data-bgimage="1"] .app { background: var(--bg-image) center / cover no-repe
 /* avatars & status */
 .avatar { position: relative; flex: none; border-radius: 50%; background: var(--panel2); display: grid; place-items: center;
   font-weight: 800; color: var(--text); }
-.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; image-rendering: auto; }
+.avatar img { display: block; width: 100% !important; height: 100% !important; max-width: none; max-height: none; aspect-ratio: 1; border-radius: 50%; object-fit: cover; image-rendering: auto; }
 .avatar .dot { position: absolute; right: -2px; bottom: -2px; width: 34%; height: 34%; min-width: 10px; min-height: 10px;
   border-radius: 50%; border: 3px solid var(--bg2); background: var(--gray); }
 .dot.online { background: var(--green); }
@@ -332,7 +332,7 @@ html[data-bgimage="1"] .app { background: var(--bg-image) center / cover no-repe
 /* compact mode, no avatars, less motion (Settings -> Appearance) */
 [data-compact="1"] .msg.first { margin-top: 4px; }
 [data-compact="1"] .msg { padding-top: 0; padding-bottom: 0; }
-[data-compact="1"] .msg .av .avatar { width: 24px !important; height: 24px !important; font-size: 11px !important; }
+[data-compact="1"] .msg .av .avatar { width: 24px !important; height: 24px !important; min-width: 24px !important; min-height: 24px !important; max-width: 24px !important; max-height: 24px !important; font-size: 11px !important; }
 [data-avatars="off"] .msg .av .avatar { visibility: hidden; }
 [data-motion="reduce"] *, [data-motion="reduce"] *::before { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 
@@ -357,7 +357,7 @@ html[data-bgimage="1"] .app { background: var(--bg-image) center / cover no-repe
 .voice-tiles.small { flex: none; grid-auto-flow: column; grid-auto-columns: 140px; grid-template-columns: none; overflow-x: auto; }
 .voice-tile { background: var(--panel); border-radius: 12px; padding: 18px 10px; display: grid; justify-items: center; gap: 8px; border: 2px solid transparent; }
 .voice-tiles.small .voice-tile { padding: 10px; }
-.voice-tiles.small .voice-tile .avatar { width: 40px !important; height: 40px !important; }
+.voice-tiles.small .voice-tile .avatar { width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important; max-width: 40px !important; max-height: 40px !important; }
 .voice-tile.speaking { border-color: var(--green); }
 .voice-tile.has-screen { cursor: pointer; }
 .tile-icons { font-size: 12px; min-height: 16px; }
@@ -552,7 +552,7 @@ select.btn { width: auto; }
 .lookup-row { display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 10px; background: transparent; border: 0; color: var(--text); }
 .lookup-row:hover { background: var(--hover); }
 .chip.link-add { cursor: pointer; border: 0; }
-/* jace-social.vercel.app/u/<handle> (app/u/[handle]/page.tsx) */
+/* social.jace.company/u/<handle> (app/u/[handle]/page.tsx) */
 .profile-page { max-width: 560px; padding: 40px 16px; display: grid; gap: 16px; }
 .profile-page-card { background: var(--panel); border-radius: 18px; overflow: hidden; border: 1px solid var(--line); }
 .profile-page-banner { height: 140px; }

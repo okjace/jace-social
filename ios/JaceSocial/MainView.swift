@@ -103,10 +103,10 @@ struct MainView: View {
     private func trusted(_ u: URL) -> Bool {
         let s = store.me?.prefs
         let h = host(u)
-        return s?.link_warning == false || h == "jace-social.vercel.app" || (s?.trusted_domains ?? []).contains { h == $0 || h.hasSuffix("." + $0) }
+        return s?.link_warning == false || h == "social.jace.company" || (s?.trusted_domains ?? []).contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
-    /// jacesocial://invite/<code> or https://jace-social.vercel.app/invite/<code>
+    /// jacesocial://invite/<code> or https://social.jace.company/invite/<code>
     private func openLink(_ l: String) {
         guard let r = l.range(of: "(?:jacesocial://invite/|https://jace-social\\.vercel\\.app/invite/)([A-Za-z0-9_-]+)", options: .regularExpression) else { return }
         router.open(tab: 1, .invite(inviteCode(String(l[r]))))

@@ -1,6 +1,7 @@
 # Jace Social phone app changelog
 
 ## 2.1.0
+- Jace Social moved to **social.jace.company**: the apps use the new address, and invite links on it open in the app (old links still work).
 - **Poly+** (iPhone and Android): your Poly+ chats and friends (Polyfrost's, the ones in OneClient and Jace OneClient), at the top of Chats. Read and answer chats, message a Poly+ friend, accept or decline friend requests. Link Poly+ once in the Jace Social desktop app first: Jace Social never takes your Microsoft or Minecraft sign-in onto its server, so your computer does that part.
 - **Find people** (iPhone and Android): the magnifying glass in Chats searches by @handle, display name, Jace or Minecraft name, like the website. Add them or message them from the results.
 - **Report** (iPhone and Android): long-press someone else's message, or open a profile, to report it to Jace Social's staff, like on the website.

@@ -54,7 +54,7 @@ DMS = {
 CHANNELS = {
     GENERAL: [
         {"id": 10, "sender": None, "kind": "system", "body": "Alex joined the server", "created_at": at(120), "channel_id": GENERAL},
-        {"id": 11, "sender": ALEX, "body": "welcome everyone! check out https://jace-social.vercel.app", "created_at": at(60),
+        {"id": 11, "sender": ALEX, "body": "welcome everyone! check out https://social.jace.company", "created_at": at(60),
          "channel_id": GENERAL, "reactions": [{"emoji": "🎉", "count": 3, "me": True}]},
         {"id": 12, "sender": STEVE, "body": "who's online tonight?", "created_at": at(10), "channel_id": GENERAL},
         {"id": 13, "sender": BOT, "body": "🎲 You rolled **4** (1-6)", "created_at": at(2), "channel_id": GENERAL},

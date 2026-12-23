@@ -1,6 +1,6 @@
 # Jace Social
 
-**Website:** https://jace-social.vercel.app · **Web app:** https://jace-social.vercel.app/app
+**Website:** https://social.jace.company · **Web app:** https://social.jace.company/app
 
 Friends, direct messages, group chats, servers and voice calls, with Minecraft built in. Use it:
 - in your browser
@@ -17,7 +17,7 @@ One account, the same friends everywhere.
 | `server/` | The Jace Social server and web app (Next.js on Vercel, Supabase database). See [server/README.md](server/README.md). |
 | `app/` | The desktop app: the web app in its own window, plus Minecraft sign-in, notifications and a tray icon (Python + Qt). |
 | `mod/` | The Jace Social mod for Minecraft 1.20.1-26.3 on Fabric/Quilt, NeoForge and Forge (Stonecutter). |
-| `site/` | A redirect: the old GitHub Pages address sends visitors to the website at jace-social.vercel.app (`server/app/page.tsx`). |
+| `site/` | A redirect: the old GitHub Pages address sends visitors to the website at social.jace.company (`server/app/page.tsx`). |
 | `packaging/` | Scripts that publish the mod and the desktop app to [Jace Store](https://jace-store-deb.vercel.app). |
 
 ## Accounts
@@ -30,14 +30,14 @@ If both accounts already had friends or chats, linking merges them into one.
 
 ## Features
 
-- **Jace messages:** sign in with Jace and your Jace conversations show up here, and messages between Jace people are also saved to your Jace account (Settings → Accounts → Jace messages turns it off). See [Privacy](https://jace-social.vercel.app/privacy).
+- **Jace messages:** sign in with Jace and your Jace conversations show up here, and messages between Jace people are also saved to your Jace account (Settings → Accounts → Jace messages turns it off). See [Privacy](https://social.jace.company/privacy).
 - **Poly+:** link your Poly+ account (Polyfrost's friends and chat, used by OneClient and Jace OneClient) once from the desktop app, then read and answer your Poly+ chats and friend requests here, on the web and in the phone apps. Your computer proves your Minecraft account to Mojang itself; Jace Social keeps only the Poly+ sign-in, encrypted, never a Microsoft or Minecraft one.
 - **Friends:** add by @handle, Minecraft or Jace username, with requests, online status and unread counts.
 - **Direct messages and group chats:** up to 10 people per group, with a name, picture, and adding or removing people.
 - **Servers, like Discord:**
   - text, voice and announcement channels in categories, with private channels and slowmode
   - roles with colors, icons and permissions, plus per-channel permissions
-  - invite links (`jace-social.vercel.app/<code>`) and a custom link (`jace-social.vercel.app/yourserver`) that open in the desktop app or the browser
+  - invite links (`social.jace.company/<code>`) and a custom link (`social.jace.company/yourserver`) that open in the desktop app or the browser
   - onboarding: rules, questions that give roles, and a welcome screen
   - moderation: kick, ban, time out, nicknames, pins, deleting messages
   - an icon, banner, accent color and description

@@ -20,10 +20,10 @@ Jace Launcher, the desktop app and the Jace Social mod all talk to it. It's a Ne
    - **Project Settings → API Keys:** copy the project URL, the **publishable** key and the **secret** key.
 2. **Vercel:** New Project, then import `okjace/jace-social`.
    - **Root Directory:** `server`
-   - **Project name:** `jace-social` (that gives `https://jace-social.vercel.app`, the address the launcher and mod use).
+   - **Project name:** `jace-social` (that gives `https://social.jace.company`, the address the launcher and mod use).
    - **Environment variables:** `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY` (see `.env.example`).
    - **Sign in with Jace:** register an app at Jace with this redirect URI:
-     `https://jace-social.vercel.app/api/v1/auth/jace/callback`
+     `https://social.jace.company/api/v1/auth/jace/callback`
      Then add `JACE_OAUTH_CLIENT_ID` and `JACE_OAUTH_CLIENT_SECRET`.
    - **Syncing messages with Jace** (see below): `JACE_TOKEN_KEY` (encrypts people's Jace tokens:
      `openssl rand -base64 32`) and `CRON_SECRET` (any long random text; also add it as the

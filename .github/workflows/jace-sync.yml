@@ -26,4 +26,4 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET isn't set: nothing to do"; exit 0; fi
-          curl -sS --fail-with-body -m 90 -H "Authorization: Bearer $CRON_SECRET" https://jace-social.vercel.app/api/v1/jace/cron
+          curl -sS --fail-with-body -m 90 -H "Authorization: Bearer $CRON_SECRET" https://social.jace.company/api/v1/jace/cron

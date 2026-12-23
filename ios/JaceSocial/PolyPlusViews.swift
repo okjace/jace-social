@@ -72,7 +72,7 @@ struct PolyPlusView: View {
             Text("Poly+ signs in with your Minecraft account, and Jace Social never takes your Microsoft or Minecraft sign-in onto its server. So link Poly+ once in the Jace Social desktop app (Poly+ in the sidebar, then Link Poly+): your computer proves your account to Mojang itself. After that your Poly+ chats show up here too.")
                 .font(.footnote).foregroundStyle(JaceColor.muted)
             if !s.available { Text("Poly+ isn't turned on for Jace Social yet.").foregroundStyle(JaceColor.red) }
-            SwiftUI.Link("Get the desktop app", destination: URL(string: "https://jace-social.vercel.app/#download")!)
+            SwiftUI.Link("Get the desktop app", destination: URL(string: "https://social.jace.company/#download")!)
         } header: { Text("Link Poly+") } footer: {
             Text("Poly+ is run by Polyfrost, not Jace Social: its terms and privacy policy cover what you send there.")
         }

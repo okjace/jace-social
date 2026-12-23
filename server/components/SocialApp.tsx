@@ -241,7 +241,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
     const id = h.get("move_call"), peer = h.get("peer"), room = h.get("join_voice");
     if (id && peer) setMoveCall({ id, peer, name: h.get("name") ?? "" });
     if (room) setMoveVoice({ id: room, server: h.get("server") || null, name: h.get("name") ?? "" });
-    // a profile link (jace-social.vercel.app/u/<handle> -> "Open in Jace Social"): #profile=<uuid>
+    // a profile link (social.jace.company/u/<handle> -> "Open in Jace Social"): #profile=<uuid>
     const prof = h.get("profile");
     if (prof && /^[0-9a-f]{32}$/.test(prof)) setProfile(prof);
     // a launcher's Call button (Jace OneClient): #call=<uuid>&name=<name> rings that friend straight away

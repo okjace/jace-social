@@ -11,7 +11,7 @@ import { Avatar, Modal } from "./ui";
 type Err = (m: string) => void;
 type Tab = "overview" | "roles" | "members" | "invites" | "onboarding" | "bans" | "bots";
 
-export const inviteLink = (code: string) => `${typeof location !== "undefined" ? location.origin : "https://jace-social.vercel.app"}/${code}`;
+export const inviteLink = (code: string) => `${typeof location !== "undefined" ? location.origin : "https://social.jace.company"}/${code}`;
 
 export function ServerSettings({ detail, me, onClose, onChanged, onLeft, onError, startTab }: {
   detail: ServerDetail; me: Me; onClose: () => void; onChanged: () => void; onLeft: () => void; onError: Err; startTab?: Tab;
@@ -309,7 +309,7 @@ function InvitesTab({ detail, run, onError }: { detail: ServerDetail; run: Run; 
     {canManage && <>
       <label>Custom link
         <div className="vanity">
-          <span className="muted">{typeof location !== "undefined" ? location.host : "jace-social.vercel.app"}/</span>
+          <span className="muted">{typeof location !== "undefined" ? location.host : "social.jace.company"}/</span>
           <input value={vanity} maxLength={32} placeholder="yourserver" onChange={(e) => setVanity(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} />
           <button className="btn primary" onClick={() => void run(() => api(`/servers/${s.id}`, { method: "PATCH", body: { vanity } }))}>Save</button>
         </div>

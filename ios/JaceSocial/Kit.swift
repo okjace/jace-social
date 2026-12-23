@@ -173,7 +173,7 @@ func statusLabel(_ s: String) -> String {
     switch s { case "idle": return "Idle"; case "dnd": return "Do Not Disturb"; case "invisible": return "Invisible"; case "offline": return "Offline"; default: return "Online" }
 }
 
-let inviteBase = "https://jace-social.vercel.app/"
+let inviteBase = "https://social.jace.company/"
 
 /// The code from an invite link, or the code itself.
 func inviteCode(_ text: String) -> String {

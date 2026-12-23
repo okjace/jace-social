@@ -75,7 +75,7 @@ final class SignInViewController: UIViewController {
     }
 
     @objc private func openTerms() {
-        guard let url = URL(string: "https://jace-social.vercel.app/legal") else { return }
+        guard let url = URL(string: "https://social.jace.company/legal") else { return }
         present(SFSafariViewController(url: url), animated: true)
     }
 

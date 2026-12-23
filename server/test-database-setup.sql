@@ -334,7 +334,7 @@ create table if not exists channel_overrides (
   primary key (channel_id, target_type, target_id)
 );
 
--- Servers: a custom invite link (jace-social.vercel.app/<vanity>), look, welcome and onboarding.
+-- Servers: a custom invite link (social.jace.company/<vanity>), look, welcome and onboarding.
 alter table servers add column if not exists vanity          text unique check (vanity ~ '^[a-z0-9-]{3,32}$');
 alter table servers add column if not exists banner_url      text check (char_length(banner_url) <= 500);
 alter table servers add column if not exists accent_color    text check (accent_color ~ '^#[0-9a-fA-F]{6}$');

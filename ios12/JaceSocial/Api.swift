@@ -16,7 +16,7 @@ final class Api {
         #if DEBUG
         if let b = ProcessInfo.processInfo.environment["JACE_API_BASE"] { return b + "/api/v1" }
         #endif
-        return "https://jace-social.vercel.app/api/v1"
+        return "https://social.jace.company/api/v1"
     }()
     private let token: () -> String?
     /// The server said the session is no good any more (401).

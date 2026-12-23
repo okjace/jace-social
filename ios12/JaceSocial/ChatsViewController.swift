@@ -58,7 +58,7 @@ final class ChatsViewController: UITableViewController {
             }
         })
         sheet.addAction(UIAlertAction(title: "Join a server with an invite", style: .default) { [weak self] _ in
-            self?.ask("Join a server", message: "The invite link or code", placeholder: "jace-social.vercel.app/invite/…", button: "Join") { text in
+            self?.ask("Join a server", message: "The invite link or code", placeholder: "social.jace.company/invite/…", button: "Join") { text in
                 let code = text.split(separator: "/").last.map(String.init) ?? text
                 api.joinInvite(code) { r in
                     switch r {
@@ -252,7 +252,7 @@ final class ServerViewController: UITableViewController {
                 api.newInvite(self.id) { r in
                     switch r {
                     case .success(let code):
-                        let link = "https://jace-social.vercel.app/invite/\(code)"
+                        let link = "https://social.jace.company/invite/\(code)"
                         let share = UIActivityViewController(activityItems: [link], applicationActivities: nil)
                         share.popoverPresentationController?.barButtonItem = self.navigationItem.rightBarButtonItem
                         self.present(share, animated: true)

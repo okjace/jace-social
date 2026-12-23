@@ -21,9 +21,20 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QMain
 from jace_social_app import APP_ID, APP_NAME, APP_VERSION, DATA_DIR, URL_SCHEME, desktop, desktopkeys, hotkeys, macinstall, minecraft, screencast, updater, wininstall
 from jace_social_app.installer import SetupWizard, confirm_uninstall, run_windows_update, update_app
 
-BASE = os.environ.get("JACE_SOCIAL_URL", "https://jace-social.vercel.app").rstrip("/")
+BASE = os.environ.get("JACE_SOCIAL_URL", "https://social.jace.company").rstrip("/")
+# Jace Social's old address (until December 2026): opened once so your sign-in moves to the new one
+OLD_BASE = "https://jace-social.vercel.app"
 # pages that open inside the app; everything else goes to your normal browser
-IN_APP_HOSTS = {QUrl(BASE).host(), "jaceo.vercel.app"}
+IN_APP_HOSTS = {QUrl(BASE).host(), QUrl(OLD_BASE).host(), "jaceo.vercel.app"}
+
+
+def start_url() -> str:
+    """Where the window opens. The first time after the move to social.jace.company: the old address, whose
+    page carries your sign-in over to the new one (server/lib/moveHost.ts); from then on the new one."""
+    if BASE != "https://social.jace.company" or pref("moved_to_new_address"):
+        return BASE + "/app"
+    set_pref("moved_to_new_address", True)
+    return OLD_BASE + "/app"
 ASSETS = desktop.ASSETS
 
 
@@ -529,8 +540,9 @@ class Overlay(QWidget):
 class Window(QMainWindow):
     update_ready = Signal(dict, object)           # update check result, and what to do with it
 
-    def __init__(self, url: str = BASE + "/app"):
+    def __init__(self, url: str | None = None):
         super().__init__()
+        url = url or start_url()
         self.setWindowTitle(APP_NAME)
         self.resize(1200, 780)
         self.setMinimumSize(380, 480)

@@ -8,7 +8,9 @@ export function Avatar({ p, size = 32, status }: {
   const name = p?.name ?? "?";
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.42, background: p?.avatar_url ? undefined : `hsl(${hue} 35% 32%)` }}>
+    // always a circle of exactly `size`: no row, grid or custom CSS can squash it into an oval
+    <span className="avatar" style={{ width: size, height: size, minWidth: size, minHeight: size, maxWidth: size, maxHeight: size,
+      aspectRatio: "1", flexShrink: 0, fontSize: size * 0.42, background: p?.avatar_url ? undefined : `hsl(${hue} 35% 32%)` }}>
       {p?.avatar_url
         // eslint-disable-next-line @next/next/no-img-element
         ? <img src={p.avatar_url} alt="" loading="lazy" />

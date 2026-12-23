@@ -1,5 +1,8 @@
 # Jace Social desktop app changelog
 
+## 1.0.24
+- **Jace Social moved to social.jace.company.** The app opens the new address, and the first time it brings your sign-in along, so you stay signed in. The old address (jace-social.vercel.app) keeps working for older versions.
+
 ## 1.0.23
 - **Poly+ in Jace Social.** Link your Poly+ account (Polyfrost's friends and chat, the one in OneClient and Jace OneClient) from **Poly+** in the sidebar, then read and answer your Poly+ chats and friend requests in Jace Social, in the browser and on your phone too. You sign in with Microsoft in the app, and your computer proves your Minecraft account to Mojang itself: Jace Social only gets a Poly+ sign-in, never your Microsoft or Minecraft one.
 

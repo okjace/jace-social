@@ -16,7 +16,7 @@ export type Player = { src: string; tall?: boolean };
  * The player for a video link, or null. parent: this site's hostname (Twitch only plays on sites
  * that name themselves). The player starts playing when it's shown (after you press play).
  */
-export function playerFor(raw: string, parent = "jace-social.vercel.app"): Player | null {
+export function playerFor(raw: string, parent = "social.jace.company"): Player | null {
   let u: URL;
   try { u = new URL(raw); } catch { return null; }
   const host = u.hostname.replace(/^(www\.|m\.|music\.)/, "");

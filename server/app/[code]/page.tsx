@@ -1,4 +1,4 @@
-// jace-social.vercel.app/<invite code or custom link>: a Discord-style invite page.
+// social.jace.company/<invite code or custom link>: a Discord-style invite page.
 // Choose the desktop app (jacesocial:// link) or the web app. Rendered on the server so
 // link previews (here, Discord, ...) show the server's name and icon.
 import type { Metadata } from "next";

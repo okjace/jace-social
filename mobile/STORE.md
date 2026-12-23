@@ -11,6 +11,6 @@ Friends, direct messages, group chats, servers and voice calls, with Minecraft b
 ## Installing
 
 - **Android:** download the APK, open it, and allow installing apps from your browser when asked.
-- **iPhone:** the `.ipa` isn't on the App Store, so install it with AltStore or Sideloadly. Or skip installing: open https://jace-social.vercel.app/app in Safari and tap **Share → Add to Home Screen**.
+- **iPhone:** the `.ipa` isn't on the App Store, so install it with AltStore or Sideloadly. Or skip installing: open https://social.jace.company/app in Safari and tap **Share → Add to Home Screen**.
 
 The same account works on the web, in the desktop app, in Jace Launcher, and in game with the Jace Social mod.

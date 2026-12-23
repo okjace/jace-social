@@ -299,7 +299,7 @@ private fun InvitesTab(d: ServerDetail, reload: () -> Unit) {
     if (P.has(d.perms, P.MANAGE_SERVER)) {
         Heading("Custom link")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Muted("jace-social.vercel.app/", small = false)
+            Muted("social.jace.company/", small = false)
             OutlinedTextField(vanity, { vanity = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' }.take(32) },
                 placeholder = { Text("yourserver") }, singleLine = true, modifier = Modifier.weight(1f))
         }

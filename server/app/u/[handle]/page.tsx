@@ -1,4 +1,4 @@
-// jace-social.vercel.app/u/<handle>: someone's profile link. If they turned on "Public profile page"
+// social.jace.company/u/<handle>: someone's profile link. If they turned on "Public profile page"
 // (Settings -> Links & privacy) anyone can see their name, picture, about me and links here; if not,
 // only that it's private. Either way "Open in Jace Social" shows the full profile there.
 import type { Metadata } from "next";

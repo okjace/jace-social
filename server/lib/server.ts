@@ -73,7 +73,7 @@ export type Activity = {
 };
 
 /** Where this site lives (for OAuth redirects and links). */
-export const siteUrl = () => (process.env.PUBLIC_URL || "https://jace-social.vercel.app").replace(/\/+$/, "");
+export const siteUrl = () => (process.env.PUBLIC_URL || "https://social.jace.company").replace(/\/+$/, "");
 
 export const token = () => randomBytes(32).toString("base64url");
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");

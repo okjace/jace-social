@@ -4,13 +4,13 @@ import sys
 from pathlib import Path
 
 APP_NAME = "Jace Social"
-APP_VERSION = "1.0.23"
+APP_VERSION = "1.0.24"
 APP_RELEASE_DATE = "2026-10-09"
 APP_ID = "io.github.jace_deb.JaceSocial"
 AUTHOR = "jace.deb"
 GITHUB_REPO = "okjace/jace-social"
 GITHUB_URL = f"https://github.com/{GITHUB_REPO}"
-WEBSITE = "https://jace-social.vercel.app/"
+WEBSITE = "https://social.jace.company/"
 URL_SCHEME = "jacesocial"          # jacesocial://invite/<code> opens an invite in the app
 
 

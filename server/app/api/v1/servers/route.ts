@@ -38,6 +38,6 @@ export const POST = handler(async (req) => {
   const { data: vcat } = await db().from("channels").insert({ server_id: s.id, name: "Voice channels", kind: "category", position: 2 }).select("id").single();
   await db().from("channels").insert({ server_id: s.id, name: "General", kind: "voice", position: 3, parent_id: vcat?.id ?? null });
   await db().from("servers").update({ system_channel: ch.id }).eq("id", s.id);
-  await postMessage(ch as Channel, [p.uuid], null, `Welcome to ${name}! Invite friends with the link jace-social.vercel.app/${s.invite_code}`, "system");
+  await postMessage(ch as Channel, [p.uuid], null, `Welcome to ${name}! Invite friends with the link social.jace.company/${s.invite_code}`, "system");
   return { server: s };
 });

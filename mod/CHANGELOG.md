@@ -1,5 +1,8 @@
 # Jace Social mod changelog
 
+## 1.5.6
+- Jace Social moved to **social.jace.company**: the mod talks to the new address (the old one keeps working for older versions).
+
 ## 1.5.5
 - **Fixed (really this time): Host world said "getting an address…" forever** on Minecraft 26.x. 1.5.4 listened for e4mc's message in a way 26.3 doesn't use any more, so it still never saw the address.
 

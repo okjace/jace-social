@@ -17,7 +17,7 @@ final class Api {
         #if DEBUG
         if let b = ProcessInfo.processInfo.environment["JACE_API_BASE"], let u = URL(string: b + "/api/v1") { return u }
         #endif
-        return URL(string: "https://jace-social.vercel.app/api/v1")!
+        return URL(string: "https://social.jace.company/api/v1")!
     }()
     var token: () -> String?
     let decoder = JSONDecoder()

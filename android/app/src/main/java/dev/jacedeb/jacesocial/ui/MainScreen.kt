@@ -216,7 +216,7 @@ fun openUpdate(context: android.content.Context, r: dev.jacedeb.jacesocial.data.
     openUrl(context, r.downloads.firstOrNull { it.id == "android" }?.url ?: r.page)
 }
 
-/** jacesocial://invite/<code>, https://jace-social.vercel.app/invite/<code>, or a route from a notification. */
+/** jacesocial://invite/<code>, https://social.jace.company/invite/<code>, or a route from a notification. */
 fun linkRoute(link: String): String? {
     if (link.startsWith("chat/") || link.startsWith("server/")) return link
     val m = Regex("""(?:jacesocial://invite/|https://jace-social\.vercel\.app/invite/)([A-Za-z0-9_-]+)""").find(link) ?: return null
@@ -231,7 +231,7 @@ private fun LinkWarning(url: String) {
     val s = store.me.collectAsState().value?.settings
     val host = runCatching { android.net.Uri.parse(url).host?.lowercase()?.removePrefix("www.") }.getOrNull() ?: ""
     val trusted = s?.trusted_domains ?: emptyList()
-    val ours = host == "jace-social.vercel.app"
+    val ours = host == "social.jace.company"
     if (s?.link_warning == false || ours || trusted.any { host == it || host.endsWith(".$it") }) {
         LaunchedEffect(url) { store.pendingLink.value = null; openUrl(context, url) }
         return

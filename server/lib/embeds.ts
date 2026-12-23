@@ -80,7 +80,7 @@ async function videoInfo(raw: string): Promise<Embed | null> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3500);
   try {
-    const r = await fetch(api, { signal: ctrl.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; JaceSocialBot/1.0; +https://jace-social.vercel.app/)" } });
+    const r = await fetch(api, { signal: ctrl.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; JaceSocialBot/1.0; +https://social.jace.company/)" } });
     if (r.ok) {
       const o = await r.json() as { title?: string; author_name?: string; thumbnail_url?: string; provider_name?: string };
       return {
@@ -115,7 +115,7 @@ async function fromPage(raw: string): Promise<Embed | null> {
     try {
       const r = await fetch(url, {
         redirect: "manual", signal: ctrl.signal,
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; JaceSocialBot/1.0; +https://jace-social.vercel.app/)", Accept: "text/html,image/*;q=0.8" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; JaceSocialBot/1.0; +https://social.jace.company/)", Accept: "text/html,image/*;q=0.8" },
       });
       if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
         url = await safeUrl(new URL(r.headers.get("location")!, url).toString());

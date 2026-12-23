@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  * so the game's access token is only ever sent to Mojang.
  */
 public final class Social {
-	public static final String BASE = System.getProperty("jacefriends.url", "https://jace-social.vercel.app");
+	public static final String BASE = System.getProperty("jacefriends.url", "https://social.jace.company");
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 	private static final ExecutorService IO = Executors.newFixedThreadPool(2, r -> {
 		Thread t = new Thread(r, "Jace Social");

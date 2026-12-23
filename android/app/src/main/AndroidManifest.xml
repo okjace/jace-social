@@ -38,11 +38,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="jacesocial" />
             </intent-filter>
-            <!-- invite links on the website: https://jace-social.vercel.app/invite/<code> -->
+            <!-- invite links on the website: https://social.jace.company/invite/<code> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="social.jace.company" android:pathPrefix="/invite/" />
                 <data android:scheme="https" android:host="jace-social.vercel.app" android:pathPrefix="/invite/" />
             </intent-filter>
         </activity>

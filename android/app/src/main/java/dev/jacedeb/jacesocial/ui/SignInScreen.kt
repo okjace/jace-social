@@ -104,8 +104,8 @@ fun SignInScreen(session: Session) {
                 Text("By making an account, you agree to the Terms of Service and Privacy Policy.",
                     color = JaceColors.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { openInBrowser(context, "https://jace-social.vercel.app/legal#terms") }) { Text("Terms of Service", color = JaceColors.green, fontSize = 13.sp) }
-                    TextButton(onClick = { openInBrowser(context, "https://jace-social.vercel.app/legal#privacy") }) { Text("Privacy Policy", color = JaceColors.green, fontSize = 13.sp) }
+                    TextButton(onClick = { openInBrowser(context, "https://social.jace.company/legal#terms") }) { Text("Terms of Service", color = JaceColors.green, fontSize = 13.sp) }
+                    TextButton(onClick = { openInBrowser(context, "https://social.jace.company/legal#privacy") }) { Text("Privacy Policy", color = JaceColors.green, fontSize = 13.sp) }
                 }
             }
         }

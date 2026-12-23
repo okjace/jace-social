@@ -305,7 +305,7 @@ private struct InvitesTab: View {
         if P.has(d.can, P.MANAGE_SERVER) {
             Section {
                 HStack {
-                    Text("jace-social.vercel.app/").foregroundStyle(JaceColor.muted)
+                    Text("social.jace.company/").foregroundStyle(JaceColor.muted)
                     TextField("yourserver", text: Binding(get: { vanity }, set: { vanity = String($0.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(32)) }))
                         .textInputAutocapitalization(.never)
                 }

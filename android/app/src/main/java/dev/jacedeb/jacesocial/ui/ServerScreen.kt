@@ -64,7 +64,7 @@ fun channelLayout(channels: List<Channel>): List<Pair<Channel?, List<Channel>>> 
 
 fun channelIcon(kind: String) = when (kind) { "voice" -> "🔊"; "announcement" -> "📣"; else -> "#" }
 
-fun inviteLink(code: String) = "https://jace-social.vercel.app/$code"
+fun inviteLink(code: String) = "https://social.jace.company/$code"
 
 /** A server: its channels by category, who's in voice, and its members; settings, invites and more in the menu. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)

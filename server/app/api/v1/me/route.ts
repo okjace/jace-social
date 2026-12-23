@@ -68,7 +68,7 @@ const SETTINGS: Record<string, (v: unknown) => unknown> = {
   calling_sound: (v) => soundChoice(v),
   message_sound: (v) => soundChoice(v),
   // privacy: anyone can find you (Find people) and message you without being friends; your profile
-  // page (jace-social.vercel.app/u/<handle>) can be seen by anyone with the link
+  // page (social.jace.company/u/<handle>) can be seen by anyone with the link
   open_dms: (v) => v === true,
   // sending a link or a picture/video/sound: ask about previews (or don't, and use these)
   preview_ask: (v) => v !== false,
