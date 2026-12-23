@@ -11,12 +11,12 @@ export const MAX_FILES = 10;
 // keep to things people send each other
 const BLOCKED = /^(text\/html|application\/(x-)?(msdownload|javascript|x-sh)|image\/svg)/;
 
-export async function signUpload(uuid: string, name: string, type: string, size: number) {
+export async function signUpload(uuid: string, name: string, type: string, size: number, avoid: string[] = []) {
   const clean = name.replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/\s+/g, "_").slice(-80) || "file";
   if (!size || size < 0) throw new ApiError(400, "The file is empty");
   if (size > largestFile()) throw new ApiError(413, `Files can be up to ${Math.round(largestFile() / 1024 / 1024)} MB`);
   if (BLOCKED.test(type)) throw new ApiError(400, "That kind of file can't be sent");
-  return signStorageUpload(uuid, "attachments", `${uuid}/${randomBytes(8).toString("hex")}/${clean}`, type, size);
+  return signStorageUpload(uuid, "attachments", `${uuid}/${randomBytes(8).toString("hex")}/${clean}`, type, size, avoid);
 }
 
 /** Attachments a message may carry: only files this player uploaded (their own folder, on any of our storage). */

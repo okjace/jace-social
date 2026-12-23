@@ -56,9 +56,10 @@ export function providers(): Provider[] {
 /** The biggest file any service set up here takes. */
 export const largestFile = () => Math.max(...providers().map((p) => p.maxFile));
 
-/** The first service that takes a file this big and still has room for it. */
-async function choose(size: number): Promise<Provider> {
-  const list = providers();
+/** The first service that takes a file this big and still has room for it (skipping `avoid`). */
+async function choose(size: number, avoid: string[] = []): Promise<Provider> {
+  const all = providers();
+  const list = all.filter((p) => !avoid.includes(p.id)).length ? all.filter((p) => !avoid.includes(p.id)) : all;
   const { data } = await db().from("storage_usage").select("provider, bytes");
   const used = new Map((data ?? []).map((r) => [r.provider as string, Number(r.bytes)]));
   const fits = list.find((p) => size <= p.maxFile && (used.get(p.id) ?? 0) + size <= p.capacity);
@@ -79,8 +80,8 @@ async function record(p: Provider, url: string, key: string, size: number, owner
  * A one-time upload for the app to send the file to directly (message files - too big for this
  * server). -> where to PUT it (R2/B2), or a Supabase signed upload (path + token), and its URL.
  */
-export async function signUpload(owner: string, area: Area, key: string, type: string, size: number) {
-  const p = await choose(size);
+export async function signUpload(owner: string, area: Area, key: string, type: string, size: number, avoid: string[] = []) {
+  const p = await choose(size, avoid);
   const url = urlFor(p, area, key);
   if (p.s3) {
     const upload_url = await getSignedUrl(p.s3.client,

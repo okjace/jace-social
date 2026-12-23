@@ -295,15 +295,29 @@ export function desktopReady(): Promise<DesktopBridge | null> {
 /** Upload a file for a message straight to storage (the server picks where: lib/storage.ts) -> the attachment. */
 export async function uploadAttachment(realtime: { url: string; key: string }, file: File): Promise<Attachment> {
   const type = file.type || "application/octet-stream";
-  const s = await api<{ provider: string; url: string; upload_url: string; path?: string; token?: string; headers?: Record<string, string> }>(
-    "/uploads", { body: { name: file.name, type, size: file.size } });
-  if (s.provider === "supabase") {
-    const sb = createClient(realtime.url, realtime.key, { auth: { persistSession: false } });
-    const { error } = await sb.storage.from("attachments").uploadToSignedUrl(s.path!, s.token!, file, { contentType: type });
-    if (error) throw new Error(error.message);
-  } else {
-    const r = await fetch(s.upload_url, { method: "PUT", headers: s.headers ?? { "Content-Type": type }, body: file });
+  type Target = { provider: string; url: string; upload_url: string; path?: string; token?: string; headers?: Record<string, string> };
+  // a storage service this browser can't reach (its CORS doesn't allow this site, or it's down): ask for
+  // the next one instead of failing ("Failed to fetch")
+  const avoid: string[] = [];
+  let s: Target;
+  for (;;) {
+    s = await api<Target>("/uploads", { body: { name: file.name, type, size: file.size, avoid } });
+    if (s.provider === "supabase") {
+      const sb = createClient(realtime.url, realtime.key, { auth: { persistSession: false } });
+      const { error } = await sb.storage.from("attachments").uploadToSignedUrl(s.path!, s.token!, file, { contentType: type });
+      if (error) throw new Error(error.message);
+      break;
+    }
+    let r: Response;
+    try {
+      r = await fetch(s.upload_url, { method: "PUT", headers: s.headers ?? { "Content-Type": type }, body: file });
+    } catch (e) {
+      if (avoid.includes(s.provider) || avoid.length >= 3) throw e;
+      avoid.push(s.provider);
+      continue;
+    }
     if (!r.ok) throw new Error(`storage answered ${r.status}`);
+    break;
   }
   let dims: { width?: number; height?: number } = {};
   if (type.startsWith("image/")) {
