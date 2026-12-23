@@ -672,3 +672,127 @@ select.btn { width: auto; }
 .onboard-message { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
 .onboard-foot { flex: none; display: flex; justify-content: center; gap: 8px; padding: 14px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg2); }
 .onboard-foot .btn { min-width: 200px; padding: 12px 20px; }
+
+/* ===================================================================================================
+   GLASS + GLOW (December 2026): the whole site's look, layered on top of the rules above.
+   Soft green and purple glows drift behind frosted, floating panels. Everything is made from the theme
+   variables (--bg, --panel, --green, ...), so every theme and accent colour gets its own glass version.
+   Settings -> Appearance -> Background (your picture) replaces the glows; "Less motion" stops the drift.
+   =================================================================================================== */
+:root {
+  --radius: 16px;
+  --glass: color-mix(in srgb, var(--panel) 46%, transparent);
+  --glass-strong: color-mix(in srgb, var(--panel) 64%, transparent);
+  --glass-soft: color-mix(in srgb, var(--panel2) 45%, transparent);
+  --glass-line: color-mix(in srgb, var(--text) 9%, transparent);
+  --glass-line-strong: color-mix(in srgb, var(--text) 15%, transparent);
+  --glow-a: color-mix(in srgb, var(--green) 42%, transparent);
+  --glow-b: color-mix(in srgb, var(--purple) 38%, transparent);
+  --glow-c: color-mix(in srgb, var(--blue) 26%, transparent);
+  --blur: blur(22px) saturate(150%);
+  --lift: 0 10px 40px -12px var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+}
+html { background: var(--deep); }
+body { background: transparent; -webkit-font-smoothing: antialiased; }
+/* the glows: three soft lights that slowly drift, fixed behind everything */
+body::before {
+  content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 32% at 18% 22%, var(--glow-a), transparent 70%),
+    radial-gradient(34% 30% at 82% 18%, var(--glow-b), transparent 70%),
+    radial-gradient(40% 36% at 62% 88%, var(--glow-c), transparent 70%),
+    var(--deep);
+  filter: blur(10px);
+  animation: glow-drift 28s ease-in-out infinite alternate;
+}
+@keyframes glow-drift { from { transform: translate3d(-2%, -1%, 0) rotate(0deg); } to { transform: translate3d(2%, 2%, 0) rotate(6deg); } }
+html[data-motion="reduce"] body::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+html[data-bgimage="1"] body::before { display: none; }
+
+/* scrollbars: thin and quiet */
+* { scrollbar-width: thin; scrollbar-color: var(--glass-line-strong) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--glass-line-strong); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::selection { background: color-mix(in srgb, var(--green) 35%, transparent); }
+
+/* the app: four floating glass panels with space around them */
+.app { gap: 10px; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); background: transparent; }
+.app > :is(.rail, .sidebar, .main, .right) {
+  background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--glass-line); border-radius: 20px; box-shadow: var(--lift); overflow: hidden;
+}
+.app > .right { overflow-y: auto; }
+.app > .rail { padding: 10px 0; background: var(--glass-soft); }
+.app > .main { background: var(--glass-strong); }
+html[data-bgimage="1"] .app > :is(.rail, .sidebar, .main, .right) { background: color-mix(in srgb, var(--panel) var(--panel-alpha), transparent); }
+.side-head, .main-head { border-bottom: 1px solid var(--glass-line); }
+.sidebar, .right { border-left: 1px solid var(--glass-line); border-right: 1px solid var(--glass-line); }
+.me-panel { background: color-mix(in srgb, var(--deep) 35%, transparent); border-top: 1px solid var(--glass-line); }
+
+/* the rail: glassy bubbles that glow when they're yours or open */
+.rail-item { background: var(--glass); border: 1px solid var(--glass-line); transition: border-radius .2s, background .2s, box-shadow .2s, transform .15s; }
+.rail-item:hover { transform: translateY(-1px); }
+.rail-item:hover, .rail-item.active { box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 70%, transparent), 0 0 22px var(--glow-a); }
+.rail-home { background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 55%, var(--blue))); border: 0; }
+.rail-sep { background: var(--glass-line-strong); }
+
+/* lists in the sidebar: soft pills, the open one tinted with a glowing edge */
+.side-item { border-radius: 10px; transition: background .15s, color .15s; position: relative; }
+.side-item:hover { background: var(--glass-soft); }
+.side-item.active { background: linear-gradient(90deg, color-mix(in srgb, var(--green) 18%, transparent), color-mix(in srgb, var(--green) 4%, transparent)); color: var(--text); }
+.side-item.active::before { content: ""; position: absolute; left: -8px; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: var(--green); box-shadow: 0 0 10px var(--green); }
+
+/* buttons: glass, and the main one a glowing gradient */
+.btn { background: var(--glass-soft); border-color: var(--glass-line-strong); border-radius: 11px; transition: background .15s, box-shadow .2s, transform .1s, border-color .15s; }
+.btn:hover { background: color-mix(in srgb, var(--panel2) 75%, transparent); border-color: color-mix(in srgb, var(--text) 22%, transparent); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 62%, var(--blue))); border-color: transparent;
+  box-shadow: 0 6px 22px -8px var(--green); }
+.btn.primary:hover { background: linear-gradient(135deg, var(--accent-hover), color-mix(in srgb, var(--accent-hover) 62%, var(--blue))); box-shadow: 0 8px 28px -6px var(--green); }
+.btn.danger { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.icon-btn { border-radius: 10px; }
+.icon-btn:hover { background: var(--glass-soft); }
+
+/* text boxes: recessed glass, glowing outline when you type */
+input, textarea, select { background: color-mix(in srgb, var(--deep) 45%, transparent); border-color: var(--glass-line); border-radius: 11px; transition: border-color .15s, box-shadow .15s; }
+input:focus, textarea:focus, select:focus { outline: 0; border-color: color-mix(in srgb, var(--green) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); }
+input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"] { width: auto; accent-color: var(--green); }
+.composer form { background: color-mix(in srgb, var(--deep) 40%, transparent); border: 1px solid var(--glass-line); border-radius: 16px; }
+.composer form:focus-within { border-color: color-mix(in srgb, var(--green) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 14%, transparent), 0 0 30px -10px var(--green); }
+
+/* messages */
+.msg { border-radius: 12px; margin: 0 8px; transition: background .12s; }
+.msg:hover { background: var(--glass-soft); }
+
+/* popups: frosted cards over a blurred page */
+.backdrop { background: color-mix(in srgb, var(--deep) 55%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: fade-in .15s ease; }
+.modal { background: var(--glass-strong); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--glass-line-strong);
+  border-radius: 22px; box-shadow: 0 30px 80px -20px var(--shadow), 0 0 0 1px color-mix(in srgb, var(--deep) 40%, transparent); animation: pop-in .18s cubic-bezier(.2, .9, .3, 1.2); }
+.modal-foot { background: color-mix(in srgb, var(--deep) 30%, transparent); border-top: 1px solid var(--glass-line); border-radius: 0 0 22px 22px; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+html[data-motion="reduce"] :is(.modal, .backdrop) { animation: none; }
+
+/* sign-in card, cards and the call panel */
+.signin { background: var(--glass-strong); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--glass-line-strong); border-radius: 26px; box-shadow: var(--lift), 0 0 80px -30px var(--green); }
+.signin h1 { background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 40%, var(--purple))); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 34px; letter-spacing: -.02em; }
+.card { background: var(--glass-soft); border: 1px solid var(--glass-line); border-radius: 14px; }
+.call-panel { background: var(--glass-strong); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border-color: var(--glass-line-strong); border-radius: 18px; box-shadow: var(--lift), 0 0 40px -16px var(--green); }
+.terms-notice { background: var(--glass-strong); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border-color: var(--glass-line-strong); }
+.badge { box-shadow: 0 0 10px color-mix(in srgb, var(--red) 60%, transparent); }
+
+/* full-screen onboarding and the Terms page sit on the glows too */
+.onboard-full { background: transparent; -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
+.onboard-full::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--deep) 70%, transparent); }
+.onboard-foot { background: var(--glass-strong); border-top-color: var(--glass-line); }
+.legal-nav { background: color-mix(in srgb, var(--deep) 80%, transparent); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.legal-card { background: var(--glass); border-color: var(--glass-line); }
+
+/* phones: edge to edge again (no room for gaps), panels still glass */
+@media (max-width: 900px) {
+  .app { gap: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .app > :is(.rail, .sidebar, .main, .right) { border-radius: 0; border-width: 0; box-shadow: none; }
+  .app > .sidebar, .app > .main { border-left: 1px solid var(--glass-line); }
+  .msg { margin: 0; border-radius: 0; }
+}
