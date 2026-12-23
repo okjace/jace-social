@@ -1066,3 +1066,13 @@ html[data-motion="reduce"] .tour *, html[data-motion="reduce"] .tour { animation
   .art { height: 210px; }
   .art-mc { grid-template-columns: repeat(4, 40px); } .art-mc i { width: 40px; height: 40px; }
 }
+.import-box { display: grid; gap: 6px; padding: 12px; border-radius: 14px; background: var(--glass-soft); border: 1px dashed var(--glass-line-strong); }
+/* the server file guide (app/server-file/page.tsx) */
+.server-file-docs h3 { margin: 18px 0 6px; font-size: 16px; }
+.sf-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sf-table td { padding: 8px 10px; border-bottom: 1px solid var(--glass-line); vertical-align: top; }
+.sf-table td:first-child { white-space: nowrap; width: 1%; }
+.sf-table code, .server-file-docs p code, .server-file-docs li code { background: var(--glass-soft); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+.sf-need { color: var(--yellow); font-size: 11px; font-weight: 700; text-transform: uppercase; margin-left: 6px; }
+.sf-code { background: color-mix(in srgb, var(--deep) 70%, transparent); border: 1px solid var(--glass-line); border-radius: 14px; padding: 16px; overflow-x: auto; font: 13px/1.5 ui-monospace, "Cascadia Code", Menlo, monospace; white-space: pre; }
+.server-file-docs .btn { text-decoration: none; display: inline-block; }

@@ -1,0 +1,62 @@
+{
+  "format": "jace-social-server",
+  "version": 1,
+  "server": {
+    "name": "Redstone Club",
+    "description": "Redstone builds, farms and contraptions.",
+    "accent_color": "#e0605a",
+    "rules": "1. Be kind.\n2. No griefing in shared worlds.\n3. Share your builds in #showcase."
+  },
+  "everyone": {
+    "permissions": ["VIEW", "SEND", "ATTACH", "REACT", "INVITE", "CHANGE_NICK", "CONNECT", "SPEAK", "STREAM"]
+  },
+  "roles": [
+    { "name": "Admin", "color": "#e0605a", "hoist": true, "permissions": ["ADMIN"] },
+    { "name": "Moderator", "color": "#4f8fd6", "hoist": true, "permissions": ["MANAGE_MESSAGES", "KICK", "TIMEOUT", "MANAGE_NICKS"] },
+    { "name": "Builder", "color": "#3ddc84", "icon": "🧱", "mentionable": true, "permissions": [] }
+  ],
+  "channels": [
+    {
+      "name": "Info", "kind": "category",
+      "channels": [
+        { "name": "announcements", "kind": "announcement", "topic": "News about the club",
+          "permissions": { "@everyone": { "deny": ["SEND"] }, "Moderator": { "allow": ["SEND"] } } },
+        { "name": "rules", "topic": "Read these first", "permissions": { "@everyone": { "deny": ["SEND"] } } }
+      ]
+    },
+    {
+      "name": "Chat", "kind": "category",
+      "channels": [
+        { "name": "general", "topic": "Say hi!" },
+        { "name": "help", "kind": "forum", "topic": "Stuck on a build? Ask here",
+          "tags": [{ "name": "Question", "emoji": "❓" }, { "name": "Solved", "emoji": "✅" }] },
+        { "name": "showcase", "kind": "media", "topic": "Your best builds", "slowmode": 30 }
+      ]
+    },
+    {
+      "name": "Voice", "kind": "category",
+      "channels": [
+        { "name": "Build together", "kind": "voice", "user_limit": 8 },
+        { "name": "Town hall", "kind": "stage", "topic": "Monthly meetings" }
+      ]
+    }
+  ],
+  "welcome": {
+    "message": "Welcome to the Redstone Club! Start in #general and say hi.",
+    "channels": [
+      { "channel": "general", "emoji": "👋", "description": "Say hi to everyone" },
+      { "channel": "help", "emoji": "❓", "description": "Ask a question" }
+    ]
+  },
+  "onboarding": [
+    {
+      "question": "What do you like building?",
+      "multiple": true,
+      "options": [
+        { "label": "Farms", "emoji": "🌾", "roles": ["Builder"] },
+        { "label": "Redstone", "emoji": "🔴", "roles": ["Builder"] },
+        { "label": "Just here to chat", "emoji": "💬" }
+      ]
+    }
+  ]
+}

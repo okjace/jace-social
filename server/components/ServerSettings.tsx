@@ -43,6 +43,16 @@ export function ServerSettings({ detail, me, onClose, onChanged, onLeft, onError
           {visible.map(([t, label]) => (
             <button key={t} className={`side-item${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>{label}</button>
           ))}
+          {has(perms, P.MANAGE_SERVER) && <button className="side-item" title="Save this server's roles, channels, rules and onboarding to a file (no members or messages)"
+            onClick={async () => {
+              try {
+                const file = await api<object>(`/servers/${sid}/export`);
+                const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+                const a = document.createElement("a");
+                a.href = url; a.download = `${detail.server.name.replace(/[^\w -]+/g, "").trim() || "server"}.jaceserver.json`;
+                document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+              } catch (e) { onError((e as Error).message); }
+            }}>📄 Export server file</button>}
           {detail.owner
             ? <button className="side-item" style={{ color: "var(--red)" }} onClick={async () => {
                 if (prompt("Type the server name to delete it forever:") !== detail.server.name) return;

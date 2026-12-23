@@ -792,6 +792,7 @@ export function AddServerModal({ onClose, onDone, onError, initialCode }: {
 }) {
   const [name, setName] = useState("");
   const [code, setCode] = useState(initialCode ?? "");
+  const [importing, setImporting] = useState(false);
   async function create() {
     try { const r = await api<{ server: { id: string } }>("/servers", { body: { name } }); onDone(r.server.id); onClose(); }
     catch (e) { onError((e as Error).message); }
@@ -810,6 +811,23 @@ export function AddServerModal({ onClose, onDone, onError, initialCode }: {
           <input placeholder="Server name" value={name} maxLength={48} onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) void create(); }} />
           <button className="btn primary" disabled={!name.trim()} onClick={create}>Create</button>
+        </div>
+        <div className="import-box">
+          <b>📄 Import from a server file</b>
+          <span className="muted small">Make a server with roles, channels, rules and onboarding already set up - from a file someone exported, or one you wrote.{" "}
+            <a href="/server-file" target="_blank" rel="noopener">How to make a server file</a></span>
+          <label className="btn small" style={{ justifySelf: "start" }}>{importing ? "Making your server…" : "Choose a file"}
+            <input type="file" accept=".json,application/json" hidden disabled={importing} onChange={async (e) => {
+              const file = e.target.files?.[0]; e.target.value = "";
+              if (!file) return;
+              setImporting(true);
+              try {
+                let parsed: unknown;
+                try { parsed = JSON.parse(await file.text()); } catch { throw new Error("That file isn't valid JSON - see How to make a server file"); }
+                const r = await api<{ server: { id: string } }>("/servers/import", { body: { file: parsed } });
+                onDone(r.server.id); onClose();
+              } catch (err) { onError((err as Error).message); } finally { setImporting(false); }
+            }} /></label>
         </div>
         <h2 style={{ marginTop: 10 }}>Join a server</h2>
         <div style={{ display: "flex", gap: 8 }}>
