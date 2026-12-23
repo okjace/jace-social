@@ -985,7 +985,7 @@ html[data-motion="reduce"] .discover-card { animation: none; }
 .tour-glow.b { background: var(--glow-b-color); right: -22vmax; top: 10vmax; animation-delay: -5s; }
 .tour-glow.c { background: var(--glow-c-color); left: 20vmax; bottom: -30vmax; animation-delay: -9s; opacity: .35; }
 @keyframes tour-float { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vmax, 4vmax) scale(1.15); } }
-.tour-top { position: relative; display: flex; align-items: center; justify-content: center; padding: max(18px, env(safe-area-inset-top)) 18px 0; }
+.tour-top { position: relative; z-index: 2; min-height: 46px; display: flex; align-items: center; justify-content: center; padding: max(18px, env(safe-area-inset-top)) 18px 0; }
 .tour-dots { display: flex; gap: 8px; }
 .tour-dots button { width: 10px; height: 10px; padding: 0; border: 0; border-radius: 999px; background: var(--glass-line-strong); transition: width .3s cubic-bezier(.3, 1.4, .5, 1), background .3s; }
 .tour-dots button.done { background: color-mix(in srgb, var(--green) 55%, transparent); }
