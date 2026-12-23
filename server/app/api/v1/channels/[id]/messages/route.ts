@@ -56,10 +56,14 @@ export const POST = handler(async (req, ctx) => {
   if (!text && !attachments.length) throw new ApiError(400, "Message is empty");
   if (text.length > 2000) throw new ApiError(400, "Messages can be up to 2000 characters");
   await guardPost(p, "a message", text, attachments);            // muted? Jace's auto moderation (lib/automod.ts)
-  const minuteAgo = new Date(Date.now() - 60_000).toISOString();
-  const { count } = await db().from("channel_messages").select("id", { count: "exact", head: true })
-    .eq("sender", p.uuid).gt("created_at", minuteAgo);
-  if ((count ?? 0) >= 30) throw new ApiError(429, "Slow down a little - try again in a minute");
+  // people: at most 30 messages a minute. Bots in a server's channels have no cap - they're added by
+  // someone who manages the server, and some stream a lot (e.g. a Minecraft server's console)
+  if (!(p.is_bot && channel.server_id)) {
+    const minuteAgo = new Date(Date.now() - 60_000).toISOString();
+    const { count } = await db().from("channel_messages").select("id", { count: "exact", head: true })
+      .eq("sender", p.uuid).gt("created_at", minuteAgo);
+    if ((count ?? 0) >= 30) throw new ApiError(429, "Slow down a little - try again in a minute");
+  }
   if (channel.slowmode && !has(perms, P.MANAGE_MESSAGES)) {
     const since = new Date(Date.now() - channel.slowmode * 1000).toISOString();
     const { count: recent } = await db().from("channel_messages").select("id", { count: "exact", head: true })
