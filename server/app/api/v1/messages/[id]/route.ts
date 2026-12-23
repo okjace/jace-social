@@ -6,13 +6,15 @@ import { MESSAGE_COLUMNS, loadChannelMessage } from "@/lib/chat";
 import { previewLater } from "@/lib/embeds";
 import { editChanges } from "@/lib/uploads";
 import { has, P } from "@/lib/perms";
+import { maxText } from "@/lib/limits";
 
 export const PATCH = handler(async (req, ctx) => {
   const { p, m, channel, members } = await loadChannelMessage(req, (await ctx.params).id);
   if (m.sender !== p.uuid || m.kind !== "text") throw new ApiError(403, "You can only edit your own messages");
   const b = await body<{ body?: string; link_preview?: unknown; file_previews?: unknown }>(req);
   const text = String(b.body ?? "").trim();
-  if ((!text && !(m.attachments ?? []).length) || text.length > 2000) throw new ApiError(400, "Messages need 1-2000 characters");
+  const max = await maxText(p);
+  if ((!text && !(m.attachments ?? []).length) || text.length > max) throw new ApiError(400, `Messages need 1-${max.toLocaleString()} characters`);
   if (text !== m.body) await guardPost(p, "an edited message", text);
   const { changes, lookUp } = editChanges(m, text, b);
   if (!Object.keys(changes).length) return { message: m };

@@ -360,7 +360,7 @@ export function Chat({ target, me, people, roles = [], perms, reloadKey, onOpenP
                 <input type="file" multiple hidden onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
             )}
-            <textarea ref={input} rows={1} value={text} maxLength={2000} disabled={!canSend}
+            <textarea ref={input} rows={1} value={text} maxLength={me.jace_staff ? 100_000 : 2000} disabled={!canSend}
               placeholder={canSend ? placeholder : mutedUntil !== undefined
                 ? `You're muted on Jace Social ${mutedUntil ? `until ${new Date(mutedUntil).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "for good"}${me.moderation?.mute_reason ? ` (${me.moderation.mute_reason})` : ""} - you can read, but not send`
                 : "You can't send messages here"}

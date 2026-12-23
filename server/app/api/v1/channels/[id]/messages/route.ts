@@ -8,6 +8,7 @@ import { pullSoon, pushChannelLater } from "@/lib/jaceSync";
 import { has, P } from "@/lib/perms";
 import { reactionsFor, repliedTo } from "@/lib/reactions";
 import { cleanAttachments } from "@/lib/uploads";
+import { maxText, unlimited } from "@/lib/limits";
 
 export const maxDuration = 30;
 
@@ -54,11 +55,12 @@ export const POST = handler(async (req, ctx) => {
   await checkUploads(attachments.map((x) => x.url));   // real sizes on R2/B2 (lib/storage.ts)
   if (attachments.length && !has(perms, P.ATTACH)) throw new ApiError(403, "You can't attach files here");
   if (!text && !attachments.length) throw new ApiError(400, "Message is empty");
-  if (text.length > 2000) throw new ApiError(400, "Messages can be up to 2000 characters");
+  const max = await maxText(p);
+  if (text.length > max) throw new ApiError(400, `Messages can be up to ${max.toLocaleString()} characters`);
   await guardPost(p, "a message", text, attachments);            // muted? Jace's auto moderation (lib/automod.ts)
   // people: at most 30 messages a minute. Bots in a server's channels have no cap - they're added by
   // someone who manages the server, and some stream a lot (e.g. a Minecraft server's console)
-  if (!(p.is_bot && channel.server_id)) {
+  if (!(p.is_bot && channel.server_id) && !(await unlimited(p))) {
     const minuteAgo = new Date(Date.now() - 60_000).toISOString();
     const { count } = await db().from("channel_messages").select("id", { count: "exact", head: true })
       .eq("sender", p.uuid).gt("created_at", minuteAgo);

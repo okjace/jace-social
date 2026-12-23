@@ -10,6 +10,7 @@ import { checkUploads } from "./storage";
 import { channelFor, cleanName, FORUM_KINDS, postMessage, profilesById, type Attachment, type Channel } from "./chat";
 import { has, P } from "./perms";
 import { ApiError, db, inboxesOf, notify, type Profile } from "./server";
+import { maxText } from "./limits";
 
 export const MAX_TAGS = 20;          // a forum's tags
 export const POST_TAGS = 5;          // on one post
@@ -72,7 +73,8 @@ export async function createPost(forumId: string, p: Profile,
   if (!has(perms, P.SEND)) throw new ApiError(403, "You can't post in this forum");
   const title = cleanName(b.title, "Title", 100);
   const text = String(b.body ?? "").trim();
-  if (text.length > 2000) throw new ApiError(400, "Messages can be up to 2000 characters");
+  const max = await maxText(p);
+  if (text.length > max) throw new ApiError(400, `Messages can be up to ${max.toLocaleString()} characters`);
   const attachments = cleanAttachments(b.attachments, p.uuid) as Attachment[];
   await checkUploads(attachments.map((x) => x.url));
   if (attachments.length && !has(perms, P.ATTACH)) throw new ApiError(403, "You can't attach files here");

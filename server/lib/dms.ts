@@ -7,6 +7,7 @@ import { answerLater } from "./jaceBot";
 import { pushDmLater } from "./jaceSync";
 import { previewLater } from "./embeds";
 import { cleanAttachments } from "./uploads";
+import { maxText, unlimited } from "./limits";
 
 export const DM_COLUMNS = "id, sender, recipient, body, created_at, read_at, edited_at, reply_to, attachments, embeds";
 
@@ -40,7 +41,8 @@ export async function sendDm(p: Profile, b: DmInput) {
   const attachments = cleanAttachments(b.attachments, p.uuid);
   await checkUploads(attachments.map((x) => x.url));   // real sizes on R2/B2 (lib/storage.ts)
   if (!text && !attachments.length) throw new ApiError(400, "Message is empty");
-  if (text.length > 2000) throw new ApiError(400, "Messages can be up to 2000 characters");
+  const max = await maxText(p);
+  if (text.length > max) throw new ApiError(400, `Messages can be up to ${max.toLocaleString()} characters`);
   await guardPost(p, "a direct message", text, attachments);     // muted? Jace's auto moderation (lib/automod.ts)
   // anyone can message the official Jace bot, and it can message anyone
   const official = p.uuid === JACE_BOT || to === JACE_BOT;
@@ -54,7 +56,7 @@ export async function sendDm(p: Profile, b: DmInput) {
   const minuteAgo = new Date(Date.now() - 60_000).toISOString();
   const { count } = await db().from("messages").select("id", { count: "exact", head: true })
     .eq("sender", p.uuid).gt("created_at", minuteAgo);
-  if ((count ?? 0) >= (p.uuid === JACE_BOT ? 300 : 20)) throw new ApiError(429, "Slow down a little - try again in a minute");
+  if ((count ?? 0) >= (p.uuid === JACE_BOT ? 300 : 20) && !(await unlimited(p))) throw new ApiError(429, "Slow down a little - try again in a minute");
   let replyTo: number | null = null;
   if (b.reply_to) {
     const { data: parent } = await db().from("messages").select("id, sender, recipient").eq("id", Number(b.reply_to)).maybeSingle();
