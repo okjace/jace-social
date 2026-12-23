@@ -1,6 +1,6 @@
 "use client";
 // First-time setup for new accounts, and a server's onboarding when you join it.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Me, type ServerDetail, type Settings } from "@/lib/client";
 import { ACCENTS, applySettings, THEME_NAMES } from "@/lib/theme";
 import { Markdown } from "./Markdown";
@@ -112,22 +112,40 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError }: {
     } catch (e) { onError((e as Error).message); }
   }
   const welcomeChannels = (s.welcome?.channels ?? []).map((w) => ({ ...w, channel: detail.channels.find((c) => c.id === w.id) })).filter((w) => w.channel);
+  const canClose = step === "welcome" || detail.onboarded;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && canClose) onDone(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [canClose, onDone]);
+  const steps = [...(s.rules ? ["rules" as const] : []), ...(questions.length ? ["questions" as const] : []), "welcome" as const];
+  const label = { rules: "Rules", questions: "About you", welcome: "Welcome" };
+  // the whole screen: the server's banner (or its colour) on top, the step in the middle, buttons at the bottom
   return (
-    <Modal onClose={() => (step === "welcome" || detail.onboarded ? onDone() : undefined)}>
-      {s.banner_url && <div className="profile-banner" style={{ background: `center / cover url(${s.banner_url})` }} />}
-      <div className="modal-body onboarding">
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          <Avatar p={{ name: s.name, avatar_url: s.icon_url }} size={48} />
-          <div><h2>Welcome to {s.name}</h2>{s.description && <div className="muted small">{s.description}</div>}</div>
-        </div>
+    <div className="onboard-full" role="dialog" aria-modal="true" aria-label={`Welcome to ${s.name}`}>
+      <header className="onboard-hero" style={{
+        background: s.banner_url ? `linear-gradient(180deg, rgba(0,0,0,.15), var(--bg) 96%), center / cover url(${s.banner_url})`
+          : `linear-gradient(180deg, ${s.accent_color ?? "#1f2a24"}, var(--bg) 96%)`,
+      }}>
+        {canClose && <button className="icon-btn onboard-close" aria-label="Close" onClick={onDone}>✕</button>}
+        <Avatar p={{ name: s.name, avatar_url: s.icon_url }} size={88} />
+        <h1>Welcome to {s.name}</h1>
+        {s.description && <p className="muted">{s.description}</p>}
+        {steps.length > 1 && (
+          <ol className="onboard-steps">
+            {steps.map((x, i) => <li key={x} className={x === step ? "on" : steps.indexOf(step) > i ? "done" : ""}>{label[x]}</li>)}
+          </ol>
+        )}
+      </header>
+      <main className="onboard-body onboarding">
         {step === "rules" && <>
-          <label>Server rules</label>
+          <h2>Server rules</h2>
           <div className="card rules"><Markdown text={s.rules ?? ""} mentions={{ people: {}, roles: detail.roles }} /></div>
-          <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> I've read and agree to the rules</label>
+          <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> I&apos;ve read and agree to the rules</label>
         </>}
         {step === "questions" && questions.map((q, i) => (
-          <div key={i} style={{ display: "grid", gap: 8 }}>
-            <b>{q.question}</b>{q.multiple && <span className="muted small">Pick any that fit</span>}
+          <div key={i} className="onboard-question">
+            <h2>{q.question}</h2>{q.multiple && <span className="muted small">Pick any that fit</span>}
             <div className="answer-grid">
               {q.options.map((o, k) => {
                 const on = answers[i]?.includes(k);
@@ -138,7 +156,8 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError }: {
           </div>
         ))}
         {step === "welcome" && <>
-          {s.welcome?.message && <p style={{ margin: 0 }}>{s.welcome.message}</p>}
+          {s.welcome?.message && <p className="onboard-message">{s.welcome.message}</p>}
+          {welcomeChannels.length > 0 && <h2>Start here</h2>}
           {welcomeChannels.map((w) => (
             <button key={w.id} className="welcome-channel" onClick={() => { onOpenChannel(w.id); onDone(); }}>
               <span className="welcome-emoji">{w.emoji || "#"}</span>
@@ -147,12 +166,12 @@ export function ServerOnboarding({ detail, onDone, onOpenChannel, onError }: {
             </button>
           ))}
         </>}
-      </div>
-      <div className="modal-foot">
+      </main>
+      <footer className="onboard-foot">
         {step === "rules" && <button className="btn primary" disabled={!agreed} onClick={() => (questions.length ? setStep("questions") : void submit())}>Continue</button>}
         {step === "questions" && <button className="btn primary" onClick={submit}>Finish</button>}
-        {step === "welcome" && <button className="btn primary" onClick={onDone}>Let's go</button>}
-      </div>
-    </Modal>
+        {step === "welcome" && <button className="btn primary" onClick={onDone}>Let&apos;s go</button>}
+      </footer>
+    </div>
   );
 }

@@ -651,3 +651,24 @@ select.btn { width: auto; }
 .legal-card { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line2); color: var(--text); text-decoration: none; }
 .legal-card span { color: var(--muted); font-size: 13px; }
 .legal-card:hover { border-color: var(--green); }
+
+/* A server's onboarding, the whole screen (components/Onboarding.tsx ServerOnboarding) */
+.onboard-full { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); color: var(--text); animation: onboard-in .18s ease; }
+@keyframes onboard-in { from { opacity: 0; transform: scale(.99); } to { opacity: 1; transform: none; } }
+.onboard-hero { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  padding: max(40px, env(safe-area-inset-top)) 16px 20px; }
+.onboard-hero h1 { margin: 6px 0 0; font-size: clamp(24px, 4vw, 34px); }
+.onboard-hero p { margin: 0; max-width: 620px; }
+.onboard-hero .avatar { box-shadow: 0 0 0 5px var(--bg); }
+.onboard-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; background: rgba(0, 0, 0, .35); }
+.onboard-steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 8px 0 0; flex-wrap: wrap; justify-content: center; }
+.onboard-steps li { padding: 4px 12px; border-radius: 999px; font-size: 13px; background: var(--panel); border: 1px solid var(--line2); color: var(--muted); }
+.onboard-steps li.on { color: var(--on-accent); background: var(--green); border-color: var(--green); font-weight: 600; }
+.onboard-steps li.done { color: var(--green); border-color: var(--green-dim); }
+.onboard-body { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 720px; margin: 0 auto; padding: 8px 16px 24px; display: grid; gap: 16px; align-content: start; }
+.onboard-body h2 { margin: 6px 0 0; font-size: 18px; }
+.onboard-body .rules { max-height: none; }
+.onboard-question { display: grid; gap: 8px; }
+.onboard-message { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
+.onboard-foot { flex: none; display: flex; justify-content: center; gap: 8px; padding: 14px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg2); }
+.onboard-foot .btn { min-width: 200px; padding: 12px 20px; }
