@@ -1117,3 +1117,12 @@ h1, h2, h3, .title, .side-head, .modal h2, .discover-h, .tour h1, .tour h2 { fon
   html[data-layout="cards"] .rail-item { border-radius: 18px; }
   html[data-layout="cards"] .msg { margin: 2px 12px; padding-top: 6px; padding-bottom: 6px; border-radius: 16px; }
 }
+
+/* ===== Smooth first (the site was laggy: ~24 fps doing nothing) =====
+   Moving the glows behind blurred glass made the browser redo every panel's blur on every frame, and
+   endless animations (badges, buttons, online dots) kept it repainting. The glows now stay still, and
+   only things that change animate. */
+body::before { animation: none !important; filter: none; inset: 0; }
+html:not([data-motion="reduce"]) .badge, html:not([data-motion="reduce"]) .btn.primary,
+html:not([data-motion="reduce"]) .avatar .dot.online { animation: none !important; }
+.discover-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-strong); }
