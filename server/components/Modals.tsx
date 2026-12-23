@@ -349,7 +349,7 @@ function AppearanceTab(props: SettingsProps) {
     <div className="theme-grid">
       {THEME_NAMES.map(([id, label, bg]) => (
         <button key={id} className={`theme-card${(s.theme ?? "dark") === id && !s.theme_name ? " on" : ""}`}
-          onClick={() => void set({ theme: id, theme_vars: {}, theme_css: "", theme_id: null, theme_name: null })}>
+          onClick={() => void set({ theme: id, accent: null, theme_vars: {}, theme_css: "", theme_id: null, theme_name: null })}>
           <span className="theme-swatch" style={{ background: bg }} />{label}</button>
       ))}
     </div>

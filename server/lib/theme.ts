@@ -6,7 +6,7 @@ import { cleanCss, cleanVars, THEME_VARS } from "./themeVars";
 
 type Palette = Record<string, string>;
 
-export type BuiltinTheme = "dark" | "light" | "midnight" | "forest" | "sunset" | "ocean" | "neon" | "mono" | "sakura";
+export type BuiltinTheme = "dark" | "light" | "midnight" | "forest" | "sunset" | "ocean" | "neon" | "mono" | "sakura" | "aurora" | "studio" | "zen";
 const THEMES: Record<BuiltinTheme, Palette> = {
   dark: {},   // the defaults in globals.css (glass + glow)
   sunset: {
@@ -26,6 +26,27 @@ const THEMES: Record<BuiltinTheme, Palette> = {
     "--deep": "#05040a", "--hover": "#191430", "--float": "#130f22", "--me-bg": "#0b0915", "--btn": "#221b3d", "--btn-hover": "#2b2350",
     "--btn-line": "#3a2f66", "--muted": "#a39cc4", "--green": "#ff3df2", "--accent-hover": "#ff70f5", "--on-accent": "#16021a",
     "--glow-a-color": "#ff2bd6", "--glow-b-color": "#2bf3ff", "--glow-c-color": "#7a2bff", "--glow-strength": "160%",
+  },
+  // themes that change the layout too
+  aurora: {   // Dock: the servers along the bottom
+    "--bg": "#0a1016", "--bg2": "#0d141b", "--panel": "#111b24", "--panel2": "#16232e", "--line": "#1e2f3c", "--line2": "#253846",
+    "--deep": "#05090d", "--hover": "#142029", "--float": "#101a22", "--me-bg": "#09121a", "--btn": "#192a36", "--btn-hover": "#203442",
+    "--btn-line": "#284050", "--muted": "#8fa6b6", "--green": "#5cf2c2", "--accent-hover": "#86f6d4", "--on-accent": "#03140e",
+    "--glow-a-color": "#2cf0b4", "--glow-b-color": "#8a5cff", "--glow-c-color": "#2c9bff", "--glow-strength": "140%",
+    "--layout": "dock", "--panel-radius": "24px", "--panel-gap": "12px",
+  },
+  studio: {   // Mirror: the sidebar on the right
+    "--bg": "#14110e", "--bg2": "#19150f", "--panel": "#201b15", "--panel2": "#28221a", "--line": "#352d23", "--line2": "#3e352a",
+    "--deep": "#0c0a07", "--hover": "#251f18", "--float": "#1e1913", "--me-bg": "#120f0b", "--btn": "#2e271e", "--btn-hover": "#383025",
+    "--btn-line": "#43392c", "--muted": "#b3a48f", "--green": "#f0b44a", "--accent-hover": "#f5c876", "--on-accent": "#1a1205",
+    "--glow-a-color": "#f0a23c", "--glow-b-color": "#e0605a", "--glow-c-color": "#f0d23c",
+    "--layout": "mirror", "--font": '"Nunito", "Varela Round", "Segoe UI", system-ui, sans-serif',
+  },
+  zen: {      // Focus: just the chat, no member list, calm and roomy
+    "--bg": "#0f1211", "--bg2": "#121615", "--panel": "#171c1a", "--panel2": "#1d2321", "--line": "#262e2b", "--line2": "#2d3632",
+    "--deep": "#0a0d0c", "--hover": "#1a201e", "--float": "#161b19", "--me-bg": "#0d1110", "--btn": "#212826", "--btn-hover": "#29312e",
+    "--btn-line": "#313a37", "--muted": "#96a39e", "--green": "#9fd8b5", "--accent-hover": "#bde6cc", "--on-accent": "#0b1510",
+    "--glow-strength": "55%", "--layout": "focus", "--panel-radius": "28px", "--panel-gap": "16px", "--font-size": "16px", "--msg-gap": "5px",
   },
   mono: {
     "--bg": "#101010", "--bg2": "#141414", "--panel": "#1a1a1a", "--panel2": "#222222", "--line": "#2c2c2c", "--line2": "#333333",
@@ -101,7 +122,9 @@ export function applySettings(s: Settings) {
     root.style.removeProperty("--bg-image"); root.style.removeProperty("--panel-alpha"); root.dataset.bgimage = "";
   }
   // your own theme or one from the Theme Store: its variables on top of the built-in theme, then its CSS
-  for (const [k, v] of Object.entries(cleanVars(s.theme_vars))) root.style.setProperty(k, v);
+  const own = cleanVars(s.theme_vars);
+  for (const [k, v] of Object.entries(own)) root.style.setProperty(k, v);
+  root.dataset.layout = own["--layout"] ?? palette["--layout"] ?? "classic";
   applyStyle("theme-css", cssDisabled() ? "" : cleanCss(s.theme_css ?? ""));
   applyCustomCss(s.custom_css ?? "");
   root.dataset.theme = theme;
@@ -139,6 +162,9 @@ export const THEME_NAMES: [NonNullable<Settings["theme"]>, string, string][] = [
   ["ocean", "Ocean", "radial-gradient(circle at 25% 30%, #2fa8ff77, transparent 60%), radial-gradient(circle at 80% 20%, #3cf0d066, transparent 60%), #122129"],
   ["neon", "Neon", "radial-gradient(circle at 25% 30%, #ff2bd699, transparent 60%), radial-gradient(circle at 80% 20%, #2bf3ff88, transparent 60%), #141024"],
   ["mono", "Mono", "#1a1a1a"],
+  ["aurora", "Aurora · Dock", "radial-gradient(circle at 25% 30%, #2cf0b488, transparent 60%), radial-gradient(circle at 80% 20%, #8a5cff77, transparent 60%), linear-gradient(transparent 78%, #ffffff22 78%), #111b24"],
+  ["studio", "Studio · Mirror", "radial-gradient(circle at 75% 30%, #f0a23c88, transparent 60%), linear-gradient(90deg, transparent 72%, #ffffff22 72%), #201b15"],
+  ["zen", "Zen · Focus", "radial-gradient(circle at 50% 40%, #9fd8b555, transparent 65%), #171c1a"],
   ["sakura", "Sakura", "radial-gradient(circle at 25% 30%, #ff9cc888, transparent 60%), radial-gradient(circle at 80% 20%, #c9a2ff77, transparent 60%), #fbeff3"],
   ["light", "Light", "#ffffff"], ["system", "Match my computer", "linear-gradient(135deg, #ffffff 50%, #1c1f26 50%)"],
 ];

@@ -8,7 +8,7 @@ import { checkName, checkText } from "./automod";
 import { cleanId, profilesById } from "./chat";
 import { cleanCss, cleanVars } from "./themeVars";
 
-const BASES = ["dark", "light", "midnight", "forest", "sunset", "ocean", "neon", "mono", "sakura"];
+const BASES = ["dark", "light", "midnight", "forest", "sunset", "ocean", "neon", "mono", "sakura", "aurora", "studio", "zen"];
 
 type Row = {
   id: string; author: string; name: string; description: string; base: string; vars: Record<string, string>; css: string;

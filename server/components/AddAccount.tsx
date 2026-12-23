@@ -5,6 +5,7 @@ import { useState } from "react";
 import { rememberAccount, switchAccount } from "@/lib/accounts";
 import { api, desktopReady, inDesktop, type Me } from "@/lib/client";
 import { AccountTerms } from "./Legal";
+import { startTourAfterSignIn } from "./Tour";
 import { MinecraftDevice } from "./MinecraftDevice";
 import { Modal } from "./ui";
 
@@ -21,6 +22,7 @@ export function AddAccountModal({ me, onClose }: { me: Me; onClose: () => void }
       if (!r.ok) throw new Error(m.error ?? "Couldn't sign in");
       if (m.uuid === me.uuid) { setNote(""); setError("That's the account you're using now. Sign in with a different one."); return; }
       rememberAccount({ uuid: m.uuid, name: m.name, avatar_url: m.avatar_url, is_bot: m.is_bot }, token);
+      startTourAfterSignIn();                                 // the welcome tour shows for the new account
       const problem = await switchAccount(m.uuid);
       if (problem) { setNote(""); setError(problem); }
     } catch (e) { setNote(""); setError((e as Error).message); }

@@ -63,6 +63,9 @@ export const THEME_VARS: ThemeVar[] = [
   num("--font-size", "Text size", "Text", 15, 11, 22, "px"),
   num("--msg-gap", "Space between messages", "Text", 2, 0, 16, "px"),
   // Layout
+  { key: "--layout", label: "Layout", group: "Layout", default: "classic", type: "choice", options: [
+    { value: "classic", label: "Classic" }, { value: "mirror", label: "Mirror (sidebar on the right)" },
+    { value: "dock", label: "Dock (servers along the bottom)" }, { value: "focus", label: "Focus (no member list)" }] },
   num("--rail-w", "Server list width", "Layout", 72, 56, 120, "px"),
   num("--side-w", "Sidebar width", "Layout", 248, 180, 420, "px"),
   num("--right-w", "Member list width", "Layout", 260, 180, 420, "px"),

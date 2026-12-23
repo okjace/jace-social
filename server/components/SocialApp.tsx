@@ -32,7 +32,8 @@ import { MobileUpdate } from "./MobileUpdate";
 import { NewVersion } from "./NewVersion";
 import { Announcements, BotTag, Broadcast, Docs, JACE_BOT, JaceInbox, JaceTabs, inboxPerson, type InboxEntry, type JaceTab } from "./JaceBot";
 import { AccountSwitcher, AddServerModal, NewGroupModal, ProfileModal, SettingsModal, StatusEditor, type SettingsTab } from "./Modals";
-import { ServerOnboarding, Welcome } from "./Onboarding";
+import { ServerOnboarding } from "./Onboarding";
+import { TourAfterSignIn, TourBeforeSignIn, tourAfterSignIn } from "./Tour";
 import { inviteLink, ServerSettings } from "./ServerSettings";
 import { ActivityCard, Avatar, PersonRow } from "./ui";
 import { useVoice, VoiceBar, VoiceRoom, VoiceUsers } from "./Voice";
@@ -52,7 +53,7 @@ type View =
   | { kind: "polyplus" };
 type ModalState =
   | { kind: "settings"; tab?: SettingsTab } | { kind: "group" } | { kind: "server" } | { kind: "serverSettings"; tab?: "invites" }
-  | { kind: "channel"; channel: Channel } | { kind: "status" } | { kind: "welcome" } | { kind: "serverWelcome" }
+  | { kind: "channel"; channel: Channel } | { kind: "status" } | { kind: "serverWelcome" }
   | { kind: "newChannel"; parent?: string | null } | { kind: "report"; target: ReportTarget } | null;
 
 export default function SocialApp({ inviteCode }: { inviteCode?: string }) {
@@ -125,12 +126,10 @@ function SignIn({ error, inviteCode }: { error: string; inviteCode?: string }) {
     );
   }
   return (
-    <div className="center">
-      <div className="signin">
-        <h1>Jace Social</h1>
-        <p className="muted">Friends, chat and servers - with Minecraft built in.</p>
+    <TourBeforeSignIn account={
+      <div className="signin tour-signin">
         {(error || problem) && <p className="error">{problem || error}</p>}
-        <a className="btn primary" style={{ display: "block", padding: 12, textDecoration: "none", margin: "20px 0 10px" }}
+        <a className="btn primary" style={{ display: "block", padding: 12, textDecoration: "none", margin: "0 0 10px" }}
           href={jaceUrl}>Sign in with Jace</a>
         {app
           ? <button className="btn" style={{ display: "block", width: "100%", padding: 12 }} disabled={busy} onClick={() => void minecraft()}>
@@ -140,7 +139,7 @@ function SignIn({ error, inviteCode }: { error: string; inviteCode?: string }) {
         <AccountTerms />
         <RecoveryNotice />
       </div>
-    </div>
+    } />
   );
 }
 
@@ -169,7 +168,9 @@ function Main({ me, setMe, signOut, inviteCode }: {
   const [onboardingFor, setOnboardingFor] = useState<string | null>(null);
   const [reload, setReload] = useState(0);              // bump to reload the open chat
   const [profile, setProfile] = useState<string | null>(null);
-  const [modal, setModal] = useState<ModalState>(inviteCode ? { kind: "server" } : !me.onboarded && !me.is_bot ? { kind: "welcome" } : null);
+  const [modal, setModal] = useState<ModalState>(inviteCode ? { kind: "server" } : null);
+  // the welcome tour (components/Tour.tsx): after every sign-in, for new accounts, and from the menu
+  const [tour, setTour] = useState(() => !me.is_bot && (tourAfterSignIn() || !me.onboarded));
   const [toast, setToast] = useState("");
   const [mobileMain, setMobileMain] = useState(false);
   const [typing, setTyping] = useState<Record<string, Record<string, { name: string; until: number }>>>({});
@@ -698,7 +699,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
               <hr />
               <button onClick={() => { setMenu(null); setModal({ kind: "status" }); }}>🟢 Set status</button>
               <button onClick={() => { setMenu(null); setModal({ kind: "settings" }); }}>⚙ Settings</button>
-              {!me.is_bot && <button onClick={() => { setMenu(null); setModal({ kind: "welcome" }); }}>👋 Welcome tour</button>}
+              {!me.is_bot && <button onClick={() => { setMenu(null); setTour(true); }}>👋 Welcome tour</button>}
               {settings.developer && <button onClick={() => { setMenu(null); void navigator.clipboard?.writeText(me.uuid); }}># Copy my ID</button>}
               <button style={{ color: "var(--red)" }} onClick={signOut}>Sign out</button>
             </div>
@@ -807,9 +808,11 @@ function Main({ me, setMe, signOut, inviteCode }: {
         detail={view.kind === "server" ? detail : null} me={me}
         onMessage={(p) => { setExtraPeople((x) => ({ ...x, [p.uuid]: p })); go({ kind: "dm", uuid: p.uuid }); }} onChanged={() => { void loadFriends(); if (detail) void loadDetail(detail.server.id); }} />}
       {modal?.kind === "settings" && <SettingsModal me={me} initialTab={modal.tab} onClose={() => setModal(null)} onSaved={setMe} onSignOut={signOut} onError={err}
-        onWelcome={() => setModal({ kind: "welcome" })} />}
+        onWelcome={() => { setModal(null); setTour(true); }} />}
       {modal?.kind === "status" && <StatusModal me={me} onClose={() => setModal(null)} onSaved={setMe} onError={err} />}
-      {modal?.kind === "welcome" && <Welcome me={me} onDone={() => setModal(null)} onSaved={setMe} onError={err} onJoinServer={() => setModal({ kind: "server" })} />}
+      {tour && <TourAfterSignIn me={me} onDone={() => setTour(false)} onSaved={setMe} onError={err}
+        onOpenServer={(id) => { setTour(false); void loadServers(); void openServer(id); }}
+        onDiscover={() => { setTour(false); go({ kind: "discover" }); }} onCreateServer={() => { setTour(false); setModal({ kind: "server" }); }} />}
       {modal?.kind === "group" && <NewGroupModal friends={friends.friends} onClose={() => setModal(null)} onError={err}
         onCreated={async (id) => { await loadGroups(); go({ kind: "group", id }); }} />}
       {modal?.kind === "server" && <AddServerModal initialCode={inviteCode} onClose={() => setModal(null)} onError={err}
