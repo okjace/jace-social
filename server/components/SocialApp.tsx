@@ -4,6 +4,7 @@
 // notifications and updates).
 import { Reports, ReportModal, type ReportTarget } from "./Moderation";
 import { Forum } from "./Forum";
+import { ChannelAppCards } from "./ServerApps";
 import { startPerf } from "@/lib/perf";
 import { Discover } from "./Discover";
 import { NewChannelModal } from "./NewChannel";
@@ -790,6 +791,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
             <button className={`icon-btn${showMembers ? " on" : ""}`} title="Members" onClick={() => setShowMembers(!showMembers)}>👥</button>
             <button className="icon-btn" title="Report this channel" onClick={() => setModal({ kind: "report", target: { kind: "channel", channel_id: channel.id, name: channel.name } })}>🚩</button>
           </div>
+          <ChannelAppCards apps={detail.apps} channelId={channel.id} />
           <Chat target={{ kind: "channel", id: channel.id, name: channel.name, isServer: true, slowmode: channel.slowmode, announcement: channel.kind === "announcement" }}
             me={me} people={people} roles={detail.roles} perms={channel.perms} reloadKey={reload} onOpenProfile={setProfile} onError={err}
             placeholder={`Message #${channel.name}`} settings={settings} typing={typingIn(`ch:${channel.id}`)} showPins={pins} onClosePins={() => setPins(false)} />

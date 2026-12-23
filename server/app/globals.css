@@ -1137,3 +1137,23 @@ html[data-lite="1"] { --glass: color-mix(in srgb, var(--panel) 88%, transparent)
 html[data-lite="1"] :is(.app > *, .msg, .main > *, .discover-card, .tour-slide, .modal, .backdrop) { animation: none !important; }
 html[data-lite="1"] :is(.app > *, .modal, .btn, input, textarea, .side-item, .rail-item, .msg) { transition-duration: .1s !important; }
 html[data-lite="1"] .tour-glow { filter: none; opacity: .25; }
+
+/* Apps (components/ServerApps.tsx) */
+.app-setup { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: var(--glass-soft); border: 1px solid var(--glass-line); }
+.app-setup-head { display: flex; align-items: center; gap: 10px; }
+.app-setup-body { display: grid; gap: 10px; }
+.bridge-key { cursor: copy; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--deep) 50%, transparent); font-size: 12px; word-break: break-all; }
+.channel-apps { padding: 8px 12px 0; display: grid; gap: 8px; flex: none; }
+.mc-status { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--glass-soft); border: 1px solid var(--glass-line); }
+.mc-status.up { border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+.mc-icon { width: 44px; height: 44px; border-radius: 10px; image-rendering: pixelated; flex: none; }
+.mc-icon-empty { display: grid; place-items: center; font-size: 24px; background: color-mix(in srgb, var(--deep) 40%, transparent); }
+.mc-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mc-line { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.mc-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gray); flex: none; }
+.mc-status.up .mc-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.mc-status.down .mc-dot { background: var(--red); }
+.mc-motd { font: 12px ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; overflow: hidden; max-height: 34px; }
+.mc-players { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; }
+.mc-head { width: 20px; height: 20px; border-radius: 4px; image-rendering: pixelated; }
+.mc-tag { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: #5c9e31; color: #fff; letter-spacing: .03em; }

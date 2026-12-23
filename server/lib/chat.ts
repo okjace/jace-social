@@ -27,7 +27,7 @@ export type Attachment = { url: string; name: string; type: string; size: number
 
 /** The columns every message read returns. */
 export const MESSAGE_COLUMNS: string = "id, channel_id, sender, body, kind, created_at, edited_at, reply_to, attachments, embeds, "
-  + "mentions, mention_roles, mention_everyone, pinned_at, components";
+  + "mentions, mention_roles, mention_everyone, pinned_at, components, persona";
 export type Role = "owner" | "admin" | "member";
 
 export const inviteCode = () => randomBytes(6).toString("base64url");
@@ -160,6 +160,8 @@ export async function profilesById(uuids: string[]) {
 
 export type PostExtras = {
   reply_to?: number | null; attachments?: Attachment[]; perms?: number; components?: unknown[]; embeds?: Embed[];
+  /** Posted on someone else's behalf (the Minecraft Chat Bridge: lib/bridge.ts) - shown with their name and picture. */
+  persona?: { name: string; avatar_url: string | null; source: "minecraft" } | null;
 };
 
 /** Post a message (or a system line like "Alex joined") and tell everyone who can see it. */
@@ -177,6 +179,7 @@ export async function postMessage(channel: Channel, members: string[], sender: P
   const { data: row, error } = await db().from("channel_messages").insert({
     channel_id: channel.id, sender: sender?.uuid ?? null, body, kind,
     reply_to: extras.reply_to ?? null, attachments: extras.attachments ?? [], embeds, components: extras.components ?? [],
+    ...(extras.persona ? { persona: extras.persona } : {}),
     mentions: mentions.mentions, mention_roles: mentions.mention_roles, mention_everyone: mentions.mention_everyone,
   }).select(MESSAGE_COLUMNS).single();
   if (error) throw error;

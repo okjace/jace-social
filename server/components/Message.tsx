@@ -122,7 +122,10 @@ export function MessageRow({ m, first, sender, mine, mentions, roles, reply, rep
     ...(hasMedia ? { file_previews: media } : {}),
   });
   const system = m.kind === "system";
-  const ns = nameStyle(sender, roles);
+  // the Minecraft Chat Bridge: a player in Minecraft, posted by the Jace bot on their behalf
+  const persona = m.persona ?? null;
+  const ns = persona ? { name: persona.name, color: undefined as string | undefined } : nameStyle(sender, roles);
+  const face = persona ? { name: persona.name, avatar_url: persona.avatar_url } : sender;
   const pinged = !mine && !system && (m.mention_everyone || (mentions.me && m.mentions?.includes(mentions.me)));
   const command = m.components?.find((c) => c.type === "command");
   const showHead = first || !!reply || !!command;
@@ -138,15 +141,15 @@ export function MessageRow({ m, first, sender, mine, mentions, roles, reply, rep
       )}
       {command && <div className="reply-line command-line"><span className="muted">{used?.name ?? "Someone"} used</span> <b>/{command.name}</b></div>}
       <div className="av">
-        {showHead && !system && <span onClick={() => m.sender && onOpenProfile(m.sender)} style={{ cursor: "pointer" }}><Avatar p={sender ?? { name: "?" }} size={40} /></span>}
+        {showHead && !system && <span onClick={() => !persona && m.sender && onOpenProfile(m.sender)} style={{ cursor: persona ? "default" : "pointer" }}><Avatar p={face ?? { name: "?" }} size={40} /></span>}
         {system && <span className="muted" style={{ paddingLeft: 12 }}>→</span>}
         {!showHead && !system && <span className="hover-time">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
       </div>
       <div style={{ minWidth: 0 }}>
         {showHead && !system && (
           <div className="meta">
-            <b style={{ color: ns.color }} onClick={() => m.sender && onOpenProfile(m.sender)}>{ns.name}</b>
-            <BotTag p={sender} />
+            <b style={{ color: ns.color }} onClick={() => !persona && m.sender && onOpenProfile(m.sender)}>{ns.name}</b>
+            {persona ? <span className="mc-tag" title="Said in Minecraft (Minecraft Chat Bridge)">⛏ MC</span> : <BotTag p={sender} />}
             <span className="time">{timeLabel(m.created_at)}</span>
             {m.pinned_at && <span className="muted small" title="Pinned">📌</span>}
           </div>

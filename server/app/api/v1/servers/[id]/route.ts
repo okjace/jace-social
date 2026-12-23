@@ -19,6 +19,8 @@ export const GET = handler(async (req, ctx) => {
     // your own row on its own: the member list stops at 1000 rows, and you missing from it read as "onboarded"
     db().from("server_members").select("onboarded").eq("server_id", id).eq("uuid", p.uuid).maybeSingle(),
   ]);
+  // apps installed here (lib/apps.ts) - their settings, never their secrets
+  const { data: apps } = await db().from("server_apps").select("app, config").eq("server_id", id);
   const voiceIds = (chans ?? []).filter((c) => c.kind === "voice" || c.kind === "stage").map((c) => c.id);
   const { data: voice } = voiceIds.length
     ? await db().from("voice_states").select("channel_id, uuid, muted, deafened, streaming, last_seen, speaker").in("channel_id", voiceIds)
@@ -50,6 +52,7 @@ export const GET = handler(async (req, ctx) => {
     })),
     voice: (voice ?? []).filter((v) => visible.some((c) => c.id === v.channel_id) && new Date(v.last_seen).getTime() > fresh),
     onboarded: myRow?.onboarded ?? true,
+    apps: apps ?? [],
   };
 });
 

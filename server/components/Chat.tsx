@@ -263,7 +263,7 @@ export function Chat({ target, me, people, roles = [], perms, reloadKey, onOpenP
         )}
         {msgs.map((m, i) => {
           const prev = msgs[i - 1];
-          const first = !prev || prev.sender !== m.sender || prev.kind === "system" || m.kind === "system"
+          const first = !prev || prev.sender !== m.sender || prev.persona?.name !== m.persona?.name || prev.kind === "system" || m.kind === "system"
             || new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() > 7 * 60_000;
           const mine = m.sender === me.uuid;
           const reply = m.reply_to ? replies[m.reply_to] ?? null : undefined;

@@ -72,7 +72,7 @@ export function ServerSettings({ detail, me, onClose, onChanged, onLeft, onError
           {tab === "onboarding" && <OnboardingTab detail={detail} run={run} />}
           {tab === "discovery" && <><h2>Discovery</h2><p className="muted" style={{ margin: 0 }}>Let anyone find and join {detail.server.name} from 🧭 Discover.</p>
             <DiscoveryListing what="server" id={sid} onError={onError} /></>}
-          {tab === "apps" && <AppsTab sid={sid} onError={onError} />}
+          {tab === "apps" && <AppsTab sid={sid} channels={detail.channels} onError={onError} />}
           {tab === "bans" && <BansTab detail={detail} run={run} onError={onError} />}
           {tab === "bots" && <BotsTab detail={detail} run={run} onError={onError} />}
         </div>

@@ -144,6 +144,8 @@ export type ServerInfo = {
 export type ServerDetail = {
   server: ServerInfo; role: "owner" | "admin" | "member"; perms: number; owner: boolean; top: number;
   roles: Role[]; channels: Channel[]; members: Person[]; overrides: Override[]; voice: VoiceState[]; onboarded: boolean;
+  /** Apps installed on the server (lib/apps.ts) and their settings. */
+  apps?: { app: string; config: Record<string, unknown> }[];
 };
 export type Message = {
   id: number; sender: string | null; body: string; created_at: string; edited_at?: string | null; kind?: "text" | "system";
@@ -151,6 +153,8 @@ export type Message = {
   reply_to?: number | null; attachments?: Attachment[]; embeds?: Embed[]; reactions?: Reaction[];
   mentions?: string[]; mention_roles?: string[]; mention_everyone?: boolean; pinned_at?: string | null;
   components?: { type: string; user?: string; name?: string }[];
+  /** Posted for someone without a Jace Social account here (the Minecraft Chat Bridge). */
+  persona?: { name: string; avatar_url: string | null; source: "minecraft" } | null;
 };
 export type ReplyPreview = { id: number; sender: string | null; body: string; attachments: number };
 
