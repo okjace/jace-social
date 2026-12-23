@@ -6,7 +6,7 @@ use crate::app::{App, FriendsTab, Phase, View, first_text_channel};
 use crate::desktop;
 use crate::fonts::bold;
 use crate::images::Images;
-use crate::models::*;
+use crate::models::{perm, *};
 use crate::theme::{Theme, alpha};
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Vec2, pos2, vec2};
 
@@ -226,6 +226,12 @@ impl App {
                     ui.add_space(10.0);
                     ui.label(RichText::new(e).color(t.red));
                 }
+                if self.adding_account && !self.accounts.accounts.is_empty() {
+                    ui.add_space(10.0);
+                    if ui.button("← Back to my account").clicked() {
+                        self.cancel_add_account();
+                    }
+                }
             });
         });
     }
@@ -233,29 +239,94 @@ impl App {
     // ---------------------------------------------------------------------------- layout
 
     fn main_screen(&mut self, ui: &mut egui::Ui, screen: Rect) {
-        let t = self.theme.clone();
+        let mut t = self.theme.clone();
+        let layout = t.layout.clone();
+        // the layouts a theme can pick (globals.css html[data-layout]); narrow windows keep classic
+        let wide_enough = screen.width() > 900.0;
+        let layout = if wide_enough { layout.as_str() } else { "classic" };
+        match layout {
+            "compact" => {
+                t.panel_gap = 4.0;
+                t.rail_w = 58.0;
+                t.side_w = 210.0;
+                t.right_w = 220.0;
+                t.panel_radius = 12.0;
+            }
+            "wide" => {
+                t.panel_gap = 0.0;
+                t.panel_radius = 0.0;
+            }
+            "cards" => {
+                t.panel_gap = 18.0;
+                t.panel_radius = 30.0;
+            }
+            _ => {}
+        }
         let g = t.panel_gap;
-        let area = screen.shrink(g);
-        let show_right = t.layout != "focus"
-            && screen.width() > 980.0
-            && match (&self.view, &self.open) {
-                (View::Server(_), _) => true,
-                (View::Home, Some(Target::Channel(c))) => self.groups.iter().any(|gr| gr.id == *c),
-                _ => false,
-            };
-        let rail = Rect::from_min_size(area.min, vec2(t.rail_w, area.height()));
+        let area = if layout == "centered" {
+            Rect::from_center_size(screen.center(), vec2((screen.width() - 48.0).min(1480.0), (screen.height() - 48.0).min(920.0)))
+        } else {
+            screen.shrink(g)
+        };
+        let has_right = match (&self.view, &self.open, &self.forum) {
+            (_, _, Some(_)) => false,
+            (View::Server(_), _, _) => true,
+            (View::Home, Some(Target::Channel(c)), _) => self.groups.iter().any(|gr| gr.id == *c),
+            _ => false,
+        };
+        let show_right = layout != "focus" && t.layout != "focus" && screen.width() > 980.0 && has_right;
         let side_w = if screen.width() < 700.0 { 200.0 } else { t.side_w };
-        let side = Rect::from_min_size(pos2(rail.max.x + g, area.min.y), vec2(side_w, area.height()));
-        let right = if show_right { Some(Rect::from_min_max(pos2(area.max.x - t.right_w, area.min.y), area.max)) } else { None };
-        let main = Rect::from_min_max(pos2(side.max.x + g, area.min.y), pos2(right.map_or(area.max.x, |r| r.min.x - g), area.max.y));
+        let right_w = t.right_w;
+        // rail along the top or bottom (dock, top), or a column
+        let horizontal_rail = matches!(layout, "dock" | "top");
+        let rail_h = 64.0;
+        let (rail, cols) = if horizontal_rail {
+            let n = self.servers.len() as f32 + 2.0;
+            let w = (n * 52.0 + 40.0).min(area.width());
+            if layout == "dock" {
+                let r = Rect::from_center_size(pos2(area.center().x, area.max.y - rail_h / 2.0), vec2(w, rail_h));
+                (r, Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - rail_h - g)))
+            } else {
+                let r = Rect::from_min_size(area.min, vec2(area.width(), rail_h));
+                (r, Rect::from_min_max(pos2(area.min.x, area.min.y + rail_h + g), area.max))
+            }
+        } else {
+            (Rect::NOTHING, area)
+        };
+        // the columns, left to right
+        let mut order: Vec<(&str, f32)> = match layout {
+            "mirror" => vec![("right", right_w), ("main", 0.0), ("side", side_w), ("rail", t.rail_w)],
+            "members-left" => vec![("rail", t.rail_w), ("side", side_w), ("right", right_w), ("main", 0.0)],
+            _ => vec![("rail", t.rail_w), ("side", side_w), ("main", 0.0), ("right", right_w)],
+        };
+        order.retain(|(k, _)| (*k != "rail" || !horizontal_rail) && (*k != "right" || show_right));
+        let fixed: f32 = order.iter().map(|(_, w)| *w).sum::<f32>() + g * (order.len() as f32 - 1.0);
+        let main_w = (cols.width() - fixed).max(200.0);
+        let mut x = cols.min.x;
+        let mut rects: std::collections::HashMap<&str, Rect> = std::collections::HashMap::new();
+        for (k, w) in &order {
+            let w = if *k == "main" { main_w } else { *w };
+            rects.insert(k, Rect::from_min_size(pos2(x, cols.min.y), vec2(w, cols.height())));
+            x += w + g;
+        }
+        let rail = rects.get("rail").copied().unwrap_or(rail);
+        let side = rects["side"];
+        let main = rects["main"];
+        let right = rects.get("right").copied();
 
         glass(ui, &t, rail, false);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rail.shrink2(vec2(0.0, 10.0))), |ui| self.rail(ui));
+        if horizontal_rail {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rail.shrink2(vec2(14.0, 8.0))), |ui| self.rail(ui, true));
+        } else {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rail.shrink2(vec2(0.0, 10.0))), |ui| self.rail(ui, false));
+        }
         glass(ui, &t, side, false);
         ui.scope_builder(egui::UiBuilder::new().max_rect(side.shrink(8.0)), |ui| self.sidebar(ui, side.shrink(8.0)));
         glass(ui, &t, main, true);
         ui.scope_builder(egui::UiBuilder::new().max_rect(main), |ui| {
             ui.set_clip_rect(main);
+            let top = self.update_banner(ui, main);
+            let main = Rect::from_min_max(pos2(main.min.x, main.min.y + top), main.max);
             self.main_panel(ui, main)
         });
         if let Some(r) = right {
@@ -269,88 +340,119 @@ impl App {
         }
     }
 
-    fn rail(&mut self, ui: &mut egui::Ui) {
+    fn rail(&mut self, ui: &mut egui::Ui, horizontal: bool) {
         let t = self.theme.clone();
-        let size = 48.0;
-        egui::ScrollArea::vertical().id_salt("rail").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                // home: direct messages and group chats
+        let size = if t.rail_w < 64.0 { 40.0 } else { 48.0 };
+        let body = |app: &mut App, ui: &mut egui::Ui| {
+            // home: direct messages and group chats
+            let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+            let home = app.view == View::Home;
+            let radius = if home || resp.hovered() { 15.0 } else { t.rail_radius.min(size / 2.0) };
+            ui.painter().rect_filled(r, radius, if home { t.accent } else { t.glass_soft_fill() });
+            if let Some((tex, _)) = app.images.get_bytes("app-icon", &std::sync::Arc::new(desktop::ICON_PNG.to_vec()), 128) {
+                egui::Image::new((tex, vec2(size * 0.66, size * 0.66))).paint_at(ui, Rect::from_center_size(r.center(), vec2(size * 0.66, size * 0.66)));
+            }
+            let dm_unread: u32 = app.friends.friends.iter().chain(app.friends.jace.iter()).chain(app.friends.others.iter().flatten()).map(|p| p.unread.unwrap_or(0)).sum::<u32>()
+                + app.groups.iter().map(|g| g.unread).sum::<u32>();
+            if dm_unread > 0 {
+                badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), dm_unread);
+            }
+            if resp.on_hover_text("Direct messages").clicked() {
+                app.view = View::Home;
+                app.open = None;
+                app.forum = None;
+            }
+            let (sep, _) = ui.allocate_exact_size(if horizontal { vec2(2.0, 32.0) } else { vec2(32.0, 2.0) }, Sense::hover());
+            ui.painter().rect_filled(sep, 1.0, t.glass_line());
+            let servers = app.servers.clone();
+            let in_voice = app.calls.room_server();
+            for s in &servers {
                 let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-                let home = self.view == View::Home;
-                let radius = if home || resp.hovered() { 15.0 } else { t.rail_radius.min(size / 2.0) };
-                ui.painter().rect_filled(r, radius, if home { t.accent } else { t.glass_soft_fill() });
-                if let Some((tex, _)) = self.images.get_bytes("app-icon", &std::sync::Arc::new(desktop::ICON_PNG.to_vec()), 128) {
-                    egui::Image::new((tex, vec2(32.0, 32.0))).paint_at(ui, Rect::from_center_size(r.center(), vec2(32.0, 32.0)));
-                }
-                let dm_unread: u32 = self.friends.friends.iter().chain(self.friends.jace.iter()).chain(self.friends.others.iter().flatten()).map(|p| p.unread.unwrap_or(0)).sum::<u32>()
-                    + self.groups.iter().map(|g| g.unread).sum::<u32>();
-                if dm_unread > 0 {
-                    badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), dm_unread);
-                }
-                if resp.on_hover_text("Direct messages").clicked() {
-                    self.view = View::Home;
-                    self.open = None;
-                }
-                ui.add_space(4.0);
-                let (sep, _) = ui.allocate_exact_size(vec2(32.0, 2.0), Sense::hover());
-                ui.painter().rect_filled(sep, 1.0, t.glass_line());
-                ui.add_space(4.0);
-                let servers = self.servers.clone();
-                for s in &servers {
-                    let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-                    let active = self.view == View::Server(s.id.clone());
-                    let radius = if active || resp.hovered() { 15.0 } else { t.rail_radius.min(size / 2.0) };
-                    let mut drawn = false;
-                    if let Some(u) = s.icon_url.as_deref() {
-                        if let Some((tex, _)) = self.images.get(u, 128) {
-                            egui::Image::new((tex, r.size())).corner_radius(radius).paint_at(ui, r);
-                            drawn = true;
-                        }
+                let active = app.view == View::Server(s.id.clone());
+                let radius = if active || resp.hovered() { 15.0 } else { t.rail_radius.min(size / 2.0) };
+                let mut drawn = false;
+                if let Some(u) = s.icon_url.as_deref() {
+                    if let Some((tex, _)) = app.images.get(u, 128) {
+                        egui::Image::new((tex, r.size())).corner_radius(radius).paint_at(ui, r);
+                        drawn = true;
                     }
-                    if !drawn {
-                        ui.painter().rect_filled(r, radius, if active { t.accent } else { t.glass_soft_fill() });
-                        let ini: String = s.name.split_whitespace().filter_map(|w| w.chars().next()).take(3).collect();
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, ini, FontId::proportional(15.0), if active { t.on_accent } else { t.text });
-                    }
-                    // the pill on the left: active / unread
-                    let pill_h = if active { 36.0 } else if s.unread > 0 { 10.0 } else { 0.0 };
-                    if pill_h > 0.0 {
-                        let pr = Rect::from_min_size(pos2(ui.max_rect().min.x - 2.0, r.center().y - pill_h / 2.0), vec2(5.0, pill_h));
-                        ui.painter().rect_filled(pr, 3.0, t.text);
-                    }
-                    if s.unread > 0 && !active {
-                        badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), s.unread);
-                    }
-                    if resp.on_hover_text(&s.name).clicked() {
-                        self.open_server(&s.id);
-                    }
-                    ui.add_space(4.0);
                 }
-                let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-                ui.painter().rect(r, size / 2.0, Color32::TRANSPARENT, Stroke::new(1.0, t.glass_line()), egui::StrokeKind::Inside);
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "+", FontId::proportional(22.0), t.accent);
-                if resp.on_hover_text("Make or join a server (opens the website)").clicked() {
-                    desktop::open_url(&format!("{}/app", site()));
+                if !drawn {
+                    ui.painter().rect_filled(r, radius, if active { t.accent } else { t.glass_soft_fill() });
+                    let ini: String = s.name.split_whitespace().filter_map(|w| w.chars().next()).take(3).collect();
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, ini, FontId::proportional(size * 0.31), if active { t.on_accent } else { t.text });
                 }
+                // the pill: active / unread
+                let pill = if active { 36.0 } else if s.unread > 0 { 10.0 } else { 0.0 };
+                if pill > 0.0 {
+                    let pr = if horizontal {
+                        Rect::from_min_size(pos2(r.center().x - pill / 2.0, ui.max_rect().max.y + 3.0), vec2(pill, 4.0))
+                    } else if t.layout == "mirror" {
+                        Rect::from_min_size(pos2(ui.max_rect().max.x - 3.0, r.center().y - pill / 2.0), vec2(5.0, pill))
+                    } else {
+                        Rect::from_min_size(pos2(ui.max_rect().min.x - 2.0, r.center().y - pill / 2.0), vec2(5.0, pill))
+                    };
+                    ui.painter().rect_filled(pr, 3.0, t.text);
+                }
+                if in_voice.as_deref() == Some(s.id.as_str()) {
+                    ui.painter().circle_filled(r.right_top() + vec2(-6.0, 6.0), 7.0, t.panel);
+                    ui.painter().text(r.right_top() + vec2(-6.0, 6.0), Align2::CENTER_CENTER, "🔊", FontId::proportional(9.0), t.accent);
+                }
+                if s.unread > 0 && !active {
+                    badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), s.unread);
+                }
+                if resp.on_hover_text(&s.name).clicked() {
+                    app.open_server(&s.id);
+                }
+            }
+            let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+            ui.painter().rect(r, size / 2.0, Color32::TRANSPARENT, Stroke::new(1.0, t.glass_line()), egui::StrokeKind::Inside);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "+", FontId::proportional(22.0), t.accent);
+            if resp.on_hover_text("Make or join a server").clicked() {
+                app.modal = Some(crate::ui_more::Modal::NewServer { join: false, name: String::new(), code: String::new(), preview: None, busy: false });
+            }
+        };
+        if horizontal {
+            egui::ScrollArea::horizontal().id_salt("rail").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    body(self, ui)
+                });
             });
-        });
+        } else {
+            egui::ScrollArea::vertical().id_salt("rail").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    body(self, ui)
+                });
+            });
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let t = self.theme.clone();
-        let user_h = 56.0;
+        let user_h = 56.0 + self.call_bar_height();
         let list = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - user_h));
         ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| match self.view.clone() {
             View::Home => self.home_list(ui),
             View::Server(id) => self.channel_list(ui, &id),
         });
+        // the call or voice room you're in
+        let cb = self.call_bar_height();
+        if cb > 0.0 {
+            let r = Rect::from_min_max(pos2(rect.min.x, rect.max.y - user_h + 4.0), pos2(rect.max.x, rect.max.y - 56.0 + 2.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.call_bar(ui, r));
+        }
         // you: picture, name, status, settings
-        let ur = Rect::from_min_max(pos2(rect.min.x, rect.max.y - user_h + 6.0), rect.max);
+        let ur = Rect::from_min_max(pos2(rect.min.x, rect.max.y - 56.0 + 6.0), rect.max);
         ui.painter().rect_filled(ur, t.control_radius, alpha(t.deep, 0.35));
         let Some(me) = self.me.clone() else { return };
         let ar = Rect::from_min_size(ur.min + vec2(8.0, (ur.height() - 34.0) / 2.0), vec2(34.0, 34.0));
         let presence = if me.status == "invisible" { "offline" } else if me.status.is_empty() { "online" } else { me.status.as_str() };
         avatar_raw(ui, &mut self.images, &t, ar, me.shown_name(), me.avatar_url.as_deref(), &me.uuid, Some(presence));
+        if ui.interact(ar, egui::Id::new("me-avatar"), Sense::click()).on_hover_text("Your profile").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            self.open_profile(&me.uuid);
+        }
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(ar.max.x + 8.0, ur.min.y + 6.0), ur.max - vec2(6.0, 4.0))), |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -421,9 +523,14 @@ impl App {
                     self.open_chat(Target::Direct(p.uuid.clone()));
                 }
             }
-            if !self.groups.is_empty() {
+            ui.horizontal(|ui| {
                 section_label(ui, &t, "Group chats");
-            }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(egui::Button::new(RichText::new("+").size(16.0).color(t.muted)).frame(false)).on_hover_text("New group chat").clicked() {
+                        self.modal = Some(crate::ui_more::Modal::NewGroup { name: String::new(), picked: Default::default() });
+                    }
+                });
+            });
             for g in self.groups.clone() {
                 let selected = self.open == Some(Target::Channel(g.id.clone()));
                 let (r, resp) = list_row(ui, &t, 44.0, selected, ("grp", &g.id));
@@ -455,7 +562,36 @@ impl App {
             return;
         };
         ui.add_space(4.0);
-        ui.label(bold(&d.server.name).size(t.font_size * 1.05));
+        let head = ui.add(egui::Label::new(bold(format!("{}  ▾", d.server.name)).size(t.font_size * 1.05)).sense(Sense::click()).truncate());
+        let perms = d.perms.unwrap_or(0);
+        let manage = d.owner || [perm::MANAGE_SERVER, perm::MANAGE_CHANNELS, perm::MANAGE_ROLES, perm::KICK, perm::BAN].iter().any(|p| perm::has(perms, *p));
+        egui::Popup::menu(&head).show(|ui| {
+            if perm::has(perms, perm::INVITE) && ui.button("👋  Invite people").clicked() {
+                self.copy_invite(sid);
+                ui.close();
+            }
+            if manage && ui.button("⚙  Server settings").clicked() {
+                self.server_settings(sid, crate::ui_more::ServerTab::Overview);
+                ui.close();
+            }
+            if (d.owner || perm::has(perms, perm::MANAGE_CHANNELS)) && ui.button("＋  Create channel").clicked() {
+                self.server_settings(sid, crate::ui_more::ServerTab::Channels);
+                ui.close();
+            }
+            if ui.button("👥  Members").clicked() {
+                self.server_settings(sid, crate::ui_more::ServerTab::Members);
+                ui.close();
+            }
+            let muted = self.me.as_ref().is_some_and(|m| m.settings.muted.iter().flatten().any(|x| x == sid));
+            if ui.button(if muted { "🔔  Unmute server" } else { "🔕  Mute server" }).clicked() {
+                self.toggle_mute(sid);
+                ui.close();
+            }
+            if !d.owner && ui.button(RichText::new("🚪  Leave server").color(t.red)).clicked() {
+                self.leave_server(sid);
+                ui.close();
+            }
+        });
         ui.add_space(4.0);
         let sep = ui.available_rect_before_wrap();
         ui.painter().line_segment([pos2(sep.min.x, sep.min.y), pos2(sep.max.x, sep.min.y)], Stroke::new(1.0, t.glass_line()));
@@ -466,8 +602,12 @@ impl App {
         let mut clicked: Option<Channel> = None;
         egui::ScrollArea::vertical().id_salt(("chans", sid)).auto_shrink(false).show(ui, |ui| {
             ui.add_space(6.0);
-            let row = |ui: &mut egui::Ui, c: &Channel, clicked: &mut Option<Channel>, open: &Option<Target>| {
-                let selected = *open == Some(Target::Channel(c.id.clone()));
+            let forum = self.forum.clone();
+            let in_room = self.calls.room_channel();
+            let speaking = self.calls.speaking_set();
+            let images = &mut self.images;
+            let mut row = |ui: &mut egui::Ui, c: &Channel, clicked: &mut Option<Channel>, open: &Option<Target>| {
+                let selected = *open == Some(Target::Channel(c.id.clone())) || forum.as_deref() == Some(c.id.as_str()) || (c.is_voice() && in_room.as_deref() == Some(c.id.as_str()));
                 let (r, resp) = list_row(ui, &t, 32.0, selected, ("ch", &c.id));
                 let icon = match c.kind() {
                     "announcement" => "📢",
@@ -484,20 +624,29 @@ impl App {
                     ui.painter().galley(at + vec2(0.4, 0.0), name.clone(), col);
                 }
                 ui.painter().galley(at, name, col);
-                if !c.is_chat() {
-                    ui.painter().text(r.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, "↗", FontId::proportional(12.0), t.muted);
-                } else if unread > 0 && !selected {
+                if unread > 0 && !selected {
                     badge(ui, &t, r.right_center() - vec2(18.0, 0.0), unread);
                 }
-                let tip = match c.kind() {
-                    "voice" | "stage" => "Voice channel - joins in your browser",
-                    "forum" | "media" => "Forum - opens in your browser",
-                    _ => "",
-                };
-                let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
+                let resp = if c.is_voice() { resp.on_hover_text("Voice channel - click to join") } else { resp };
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{} channel {}", c.kind(), c.name)));
                 if resp.clicked() {
                     *clicked = Some(c.clone());
+                }
+                // who's in a voice channel
+                if c.is_voice() {
+                    for v in d.voice.iter().filter(|v| v.channel_id == c.id) {
+                        let (vr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+                        let ar = Rect::from_min_size(vr.min + vec2(26.0, 3.0), vec2(20.0, 20.0));
+                        let speaking = speaking.contains(&v.uuid);
+                        if speaking {
+                            ui.painter().circle_stroke(ar.center(), 11.5, Stroke::new(2.0, Color32::from_rgb(0x3d, 0xdc, 0x84)));
+                        }
+                        avatar(ui, images, &t, ar, Some(&v.uuid), None);
+                        let name = d.members.iter().find(|m| m.uuid == v.uuid).map(|m| m.shown_name().to_string()).unwrap_or_else(|| "Someone".into());
+                        ui.painter().text(pos2(ar.max.x + 8.0, vr.center().y), Align2::LEFT_CENTER, short(&name, 18), FontId::proportional(t.font_size * 0.82), t.muted);
+                        let marks = format!("{}{}{}", if v.streaming { "🖥 " } else { "" }, if v.muted { "🔇" } else { "" }, if v.deafened { "🎧" } else { "" });
+                        ui.painter().text(pos2(vr.max.x - 8.0, vr.center().y), Align2::RIGHT_CENTER, marks, FontId::proportional(11.0), t.muted);
+                    }
                 }
             };
             let open = self.open.clone();
@@ -518,8 +667,10 @@ impl App {
             if c.is_chat() {
                 self.last_channel.insert(sid.to_string(), c.id.clone());
                 self.open_chat(Target::Channel(c.id.clone()));
-            } else if matches!(c.kind(), "voice" | "stage") {
-                desktop::open_url(&format!("{}/app#join_voice={}&server={}&name={}", site(), c.id, sid, crate::api::enc(&c.name)));
+            } else if c.is_voice() {
+                self.join_room(&c.id, Some(sid), &c.name);
+            } else if c.is_forum() {
+                self.open_forum(&c.id);
             } else {
                 desktop::open_url(&format!("{}/app", site()));
             }
@@ -554,11 +705,8 @@ impl App {
                     ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 13.0), Align2::LEFT_CENTER, short(p.shown_name(), 22), FontId::proportional(t.font_size * 0.9), col);
                     let sub = if p.is_bot == Some(true) { "Bot".to_string() } else { p.short_activity() };
                     ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 29.0), Align2::LEFT_CENTER, short(&sub, 26), FontId::proportional(t.font_size * 0.7), t.muted);
-                    let is_friend = self.friends.friends.iter().any(|f| f.uuid == p.uuid);
-                    let resp = resp.on_hover_text(if is_friend { "Message" } else { p.shown_name() });
-                    if resp.clicked() && is_friend {
-                        self.view = View::Home;
-                        self.open_chat(Target::Direct(p.uuid.clone()));
+                    if resp.on_hover_text("Profile").clicked() {
+                        self.open_profile(&p.uuid);
                     }
                 }
             }
@@ -578,6 +726,26 @@ impl App {
 
     fn main_panel(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let t = self.theme.clone();
+        // a server you just joined: its questions and rules first
+        if let View::Server(sid) = self.view.clone() {
+            if self.details.get(&sid).is_some_and(|d| d.onboarded == Some(false)) {
+                self.onboarding_view(ui, rect, &sid);
+                return;
+            }
+        }
+        // the call or voice room on top, when it has something to show (people, screens)
+        let stage_h = self.call_stage_height(rect);
+        let rect = if stage_h > 0.0 {
+            let stage = Rect::from_min_size(rect.min, vec2(rect.width(), stage_h));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(stage), |ui| self.call_stage(ui, stage));
+            Rect::from_min_max(pos2(rect.min.x, rect.min.y + stage_h), rect.max)
+        } else {
+            rect
+        };
+        if let Some(f) = self.forum.clone() {
+            self.forum_view(ui, rect, &f);
+            return;
+        }
         let Some(target) = self.open.clone() else {
             if self.view == View::Home {
                 self.friends_page(ui, rect);
@@ -586,7 +754,6 @@ impl App {
             }
             return;
         };
-        // header: who / which channel, and the browser buttons for what's not in this app yet
         let head_h = 54.0;
         let head = Rect::from_min_size(rect.min, vec2(rect.width(), head_h));
         ui.painter().line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, t.glass_line()));
@@ -594,25 +761,50 @@ impl App {
             ui.horizontal_centered(|ui| match &target {
                 Target::Direct(u) => {
                     let p = self.people.get(u).cloned().unwrap_or_default();
-                    let (ar, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+                    let (ar, ar_resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
                     avatar_raw(ui, &mut self.images, &t, ar, p.shown_name(), p.avatar_url.as_deref(), u, Some(p.presence()));
-                    ui.label(bold(p.shown_name()).size(t.font_size * 1.05));
+                    let name = ui.add(egui::Label::new(bold(p.shown_name()).size(t.font_size * 1.05)).sense(Sense::click()));
+                    if ar_resp.clicked() || name.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        self.open_profile(u);
+                    }
                     ui.label(RichText::new(p.short_activity()).color(t.muted).size(t.font_size * 0.8));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if p.is_bot != Some(true)
-                            && ui.button("📞  Call").on_hover_text("Calls open in your browser for now").clicked()
-                        {
-                            desktop::open_url(&format!("{}/app#call={}&name={}", site(), u, crate::api::enc(p.shown_name())));
+                        if p.is_bot != Some(true) && self.friends.friends.iter().any(|f| f.uuid == *u) {
+                            let busy = self.calls.dm_peer().is_some();
+                            if ui.add_enabled(!busy, egui::Button::new("📞  Call")).on_hover_text("Voice call").clicked() {
+                                self.start_call(u);
+                            }
                         }
                     });
                 }
                 Target::Channel(c) => {
                     if let Some(g) = self.groups.iter().find(|g| g.id == *c).cloned() {
+                        let (ir, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                        avatar_raw(ui, &mut self.images, &t, ir, &g.name, g.icon_url.as_deref(), &g.id, None);
                         ui.label(bold(&g.name).size(t.font_size * 1.05));
                         ui.label(RichText::new(format!("{} members", g.members.len())).color(t.muted).size(t.font_size * 0.8));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("📞  Call").on_hover_text("Group calls open in your browser for now").clicked() {
-                                desktop::open_url(&format!("{}/app#join_voice={}&name={}", site(), g.id, crate::api::enc(&g.name)));
+                            if ui.button("⚙").on_hover_text("Group settings").clicked() {
+                                self.modal = Some(crate::ui_more::Modal::GroupSettings { id: g.id.clone(), name: g.name.clone(), add: Default::default() });
+                            }
+                            if ui.button("📌").on_hover_text("Pinned messages").clicked() {
+                                self.show_pins(&g.id);
+                            }
+                            let here = self.calls.room_channel().as_deref() == Some(g.id.as_str());
+                            if !here && ui.button("📞  Call").on_hover_text("Start or join the group call").clicked() {
+                                self.join_room(&g.id, None, &g.name);
+                            }
+                        });
+                    } else if let Some((forum, title)) = self.posts.get(c).cloned() {
+                        // a forum post: back to its forum
+                        if ui.button("←").on_hover_text("Back to the forum").clicked() {
+                            self.open_forum(&forum);
+                        }
+                        ui.label(RichText::new("💬").size(t.font_size));
+                        ui.label(bold(short(&title, 60)).size(t.font_size * 1.05));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("📌").on_hover_text("Pinned messages").clicked() {
+                                self.show_pins(c);
                             }
                         });
                     } else {
@@ -621,12 +813,12 @@ impl App {
                             ui.label(RichText::new(if ch.kind() == "announcement" { "📢" } else { "#" }).color(t.muted).size(t.font_size * 1.2));
                             ui.label(bold(&ch.name).size(t.font_size * 1.05));
                             if let Some(topic) = ch.topic.as_deref().filter(|s| !s.is_empty()) {
-                                ui.label(RichText::new(short(topic, 80)).color(t.muted).size(t.font_size * 0.8));
+                                ui.label(RichText::new(short(topic, 80)).color(t.muted).size(t.font_size * 0.8)).on_hover_text(topic);
                             }
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("↗  Open in browser").clicked() {
-                                desktop::open_url(&format!("{}/app", site()));
+                            if ui.button("📌").on_hover_text("Pinned messages").clicked() {
+                                self.show_pins(c);
                             }
                         });
                     }
@@ -755,64 +947,146 @@ impl App {
             }
         }
         if self.settings_open {
+            let mut switch_to: Option<String> = None;
+            let mut remove: Option<String> = None;
             let modal = egui::Modal::new(egui::Id::new("settings")).show(&ctx, |ui| {
-                ui.set_width(440.0);
+                ui.set_width(460.0);
                 ui.label(bold("Settings").size(t.font_size * 1.3));
-                ui.add_space(8.0);
-                ui.label(bold("Appearance").color(t.muted).size(t.font_size * 0.8));
-                let before = self.prefs.clone();
-                egui::ComboBox::from_label("Theme")
-                    .selected_text(match self.prefs.appearance.as_str() {
-                        "glass" => "Glass (dark)",
-                        "light" => "Light",
-                        "dark" => "Dark",
-                        _ => "My Jace Social theme",
-                    })
-                    .show_ui(ui, |ui| {
-                        for (v, l) in [("account", "My Jace Social theme"), ("glass", "Glass (dark)"), ("light", "Light"), ("dark", "Dark")] {
-                            ui.selectable_value(&mut self.prefs.appearance, v.to_string(), l);
+                egui::ScrollArea::vertical().max_height(screen.height() - 160.0).show(ui, |ui| {
+                    ui.add_space(8.0);
+                    ui.label(bold("Accounts").color(t.muted).size(t.font_size * 0.8));
+                    let me = self.me_uuid();
+                    for a in self.accounts.accounts.clone() {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                            avatar_raw(ui, &mut self.images, &t, r, &a.name, a.avatar_url.as_deref(), &a.uuid, None);
+                            ui.label(if a.uuid == me { bold(&a.name) } else { RichText::new(&a.name) });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if a.uuid == me {
+                                    ui.label(RichText::new("in use").color(t.muted).size(12.0));
+                                } else {
+                                    if ui.small_button("Sign out").clicked() {
+                                        remove = Some(a.uuid.clone());
+                                    }
+                                    if ui.small_button("Switch").clicked() {
+                                        switch_to = Some(a.uuid.clone());
+                                    }
+                                }
+                            });
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("＋ Add an account").clicked() {
+                            self.add_account();
+                        }
+                        if ui.button("Edit my profile").clicked() {
+                            self.settings_open = false;
+                            self.edit_profile();
                         }
                     });
-                ui.add(egui::Slider::new(&mut self.prefs.zoom, 0.7..=1.6).text("Zoom").step_by(0.05));
-                ui.add_space(8.0);
-                ui.label(bold("This computer").color(t.muted).size(t.font_size * 0.8));
-                let mut sal = self.start_at_login;
-                if ui.checkbox(&mut sal, "Start Jace Social when I sign in to my computer").changed() {
-                    self.set_start_at_login(sal);
-                }
-                ui.checkbox(&mut self.prefs.close_to_tray, "Closing the window keeps Jace Social running in the tray");
-                ui.checkbox(&mut self.prefs.notifications, "Show notifications for new messages");
-                ui.label(RichText::new("Your account's notification settings (mentions only, muted chats, Do Not Disturb) apply too.").color(t.muted).size(12.0));
-                ui.add_space(8.0);
-                ui.label(bold("Account").color(t.muted).size(t.font_size * 0.8));
-                if let Some(me) = &self.me {
-                    let handle = me.handle.as_deref().map(|h| format!(" (@{h})")).unwrap_or_default();
-                    ui.label(format!("Signed in as {}{handle}", me.shown_name()));
-                }
-                ui.horizontal(|ui| {
-                    if ui.button("Profile and more settings (website)").clicked() {
-                        desktop::open_url(&format!("{}/app", site()));
+                    ui.add_space(8.0);
+                    ui.label(bold("Appearance").color(t.muted).size(t.font_size * 0.8));
+                    let before = self.prefs.clone();
+                    egui::ComboBox::from_label("Theme")
+                        .selected_text(match self.prefs.appearance.as_str() {
+                            "glass" => "Glass (dark)",
+                            "light" => "Light",
+                            "dark" => "Dark",
+                            _ => "My Jace Social theme",
+                        })
+                        .show_ui(ui, |ui| {
+                            for (v, l) in [("account", "My Jace Social theme"), ("glass", "Glass (dark)"), ("light", "Light"), ("dark", "Dark")] {
+                                ui.selectable_value(&mut self.prefs.appearance, v.to_string(), l);
+                            }
+                        });
+                    ui.add(egui::Slider::new(&mut self.prefs.zoom, 0.7..=1.6).text("Zoom").step_by(0.05));
+                    ui.add_space(8.0);
+                    ui.label(bold("Voice").color(t.muted).size(t.font_size * 0.8));
+                    let (mics, outs) = self.calls.devices();
+                    egui::ComboBox::from_label("Microphone")
+                        .selected_text(if self.prefs.mic.is_empty() { "Default".to_string() } else { short(&self.prefs.mic, 36) })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.prefs.mic, String::new(), "Default");
+                            for d in mics {
+                                ui.selectable_value(&mut self.prefs.mic, d.clone(), d);
+                            }
+                        });
+                    egui::ComboBox::from_label("Speakers")
+                        .selected_text(if self.prefs.speakers.is_empty() { "Default".to_string() } else { short(&self.prefs.speakers, 36) })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.prefs.speakers, String::new(), "Default");
+                            for d in outs {
+                                ui.selectable_value(&mut self.prefs.speakers, d.clone(), d);
+                            }
+                        });
+                    ui.add_space(8.0);
+                    ui.label(bold("This computer").color(t.muted).size(t.font_size * 0.8));
+                    let mut sal = self.start_at_login;
+                    if ui.checkbox(&mut sal, "Start Jace Social when I sign in to my computer").changed() {
+                        self.set_start_at_login(sal);
                     }
-                    if ui.add(egui::Button::new(RichText::new("Sign out").color(t.red))).clicked() {
-                        self.sign_out();
+                    ui.checkbox(&mut self.prefs.close_to_tray, "Closing the window keeps Jace Social running in the tray");
+                    ui.checkbox(&mut self.prefs.notifications, "Show notifications for new messages");
+                    ui.label(RichText::new("Your account's notification settings (mentions only, muted chats, Do Not Disturb) apply too.").color(t.muted).size(12.0));
+                    ui.checkbox(&mut self.prefs.check_updates, "Look for updates");
+                    ui.horizontal(|ui| {
+                        if ui.button("Check for updates now").clicked() {
+                            self.check_for_update(true);
+                        }
+                        if self.update.is_some() && ui.button("Update and restart").clicked() {
+                            self.apply_update();
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.label(bold("Account").color(t.muted).size(t.font_size * 0.8));
+                    if let Some(me) = &self.me {
+                        let handle = me.handle.as_deref().map(|h| format!(" (@{h})")).unwrap_or_default();
+                        ui.label(format!("Signed in as {}{handle}", me.shown_name()));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("More settings (website)").on_hover_text("Privacy, sounds, connections, bots, the Theme Store…").clicked() {
+                            desktop::open_url(&format!("{}/app", site()));
+                        }
+                        if ui.add(egui::Button::new(RichText::new("Sign out").color(t.red))).clicked() {
+                            self.sign_out();
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(format!("Jace Social for desktop (native) {}", env!("CARGO_PKG_VERSION"))).color(t.muted).size(12.0));
+                    if before.appearance != self.prefs.appearance
+                        || before.zoom != self.prefs.zoom
+                        || before.close_to_tray != self.prefs.close_to_tray
+                        || before.notifications != self.prefs.notifications
+                        || before.check_updates != self.prefs.check_updates
+                        || before.mic != self.prefs.mic
+                        || before.speakers != self.prefs.speakers
+                    {
+                        self.prefs.save();
+                        if before.mic != self.prefs.mic || before.speakers != self.prefs.speakers {
+                            self.calls.set_devices(&self.prefs.mic, &self.prefs.speakers);
+                        }
                     }
                 });
-                ui.add_space(8.0);
-                ui.label(RichText::new(format!("Jace Social for desktop (native) {}", env!("CARGO_PKG_VERSION"))).color(t.muted).size(12.0));
                 ui.add_space(6.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     if ui.add(egui::Button::new(bold("Done").color(t.on_accent)).fill(t.accent)).clicked() {
                         ui.close();
                     }
                 });
-                if before.appearance != self.prefs.appearance || before.zoom != self.prefs.zoom || before.close_to_tray != self.prefs.close_to_tray || before.notifications != self.prefs.notifications {
-                    self.prefs.save();
-                }
             });
             if modal.should_close() {
                 self.settings_open = false;
             }
+            if let Some(u) = switch_to {
+                self.settings_open = false;
+                self.switch_account(&u);
+            }
+            if let Some(u) = remove {
+                self.accounts.remove(&u);
+                self.accounts.save();
+            }
         }
+        self.more_overlays(ui);
         if let Some((msg, _)) = &self.toast {
             let g = ui.painter().layout(msg.clone(), FontId::proportional(14.0), t.text, 420.0);
             let r = Rect::from_center_size(pos2(screen.center().x, screen.max.y - 90.0), g.size() + vec2(28.0, 18.0));

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# macOS: one universal "Jace Social.app" (Apple silicon + Intel) in a .dmg.
+# macOS: one universal "Jace Social.app" (Apple silicon + Intel) in a .dmg, and the same .app
+# zipped (what the app's updater downloads).
 #   needs: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -23,6 +24,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 # ad-hoc signature (not notarized: first open is right-click -> Open)
 codesign --force --deep --sign - "$APP"
 mkdir -p dist
+ditto -c -k --keepParent "$APP" "dist/JaceSocialNative-$VERSION-macos-universal.app.zip"
 ln -s /Applications "$STAGE/dmg/Applications"
 hdiutil create -volname "Jace Social" -srcfolder "$STAGE/dmg" -ov -format UDZO \
   "dist/JaceSocialNative-$VERSION-macos-universal.dmg"

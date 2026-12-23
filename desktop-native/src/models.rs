@@ -42,6 +42,33 @@ pub struct Person {
     pub official: Option<bool>,
     pub roles: Option<Vec<String>>,
     pub accent_color: Option<String>,
+    pub bio: Option<String>,
+    pub pronouns: Option<String>,
+    pub banner_url: Option<String>,
+    pub links: Option<Vec<Link>>,
+    pub bot_owner: Option<String>,
+    pub role: Option<String>,
+    pub joined_at: Option<String>,
+    pub timeout_until: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Link {
+    pub label: String,
+    pub url: String,
+}
+
+/// GET /users/{id}: someone's profile, and what you can do with them.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Profile {
+    #[serde(flatten)]
+    pub person: Person,
+    pub is_friend: bool,
+    pub is_you: bool,
+    pub can_message: bool,
+    pub mutual_servers: Vec<ServerItem>,
 }
 
 impl Person {
@@ -126,6 +153,9 @@ pub struct Settings {
     pub send_on_enter: Option<bool>,
     pub link_warning: Option<bool>,
     pub trusted_domains: Option<Vec<String>>,
+    pub ringtone: Option<String>,
+    pub calling_sound: Option<String>,
+    pub show_embeds: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -145,6 +175,12 @@ pub struct Me {
     pub realtime: Realtime,
     pub settings: Settings,
     pub is_bot: Option<bool>,
+    pub bio: Option<String>,
+    pub pronouns: Option<String>,
+    pub banner_url: Option<String>,
+    pub accent_color: Option<String>,
+    pub links: Option<Vec<Link>>,
+    pub handle_change_at: Option<String>,
 }
 
 impl Me {
@@ -162,6 +198,13 @@ impl Me {
             avatar_url: self.avatar_url.clone(),
             display_name: self.display_name.clone(),
             handle: self.handle.clone(),
+            bio: self.bio.clone(),
+            pronouns: self.pronouns.clone(),
+            banner_url: self.banner_url.clone(),
+            accent_color: self.accent_color.clone(),
+            links: self.links.clone(),
+            minecraft_name: self.minecraft_name.clone(),
+            jace_name: self.jace_name.clone(),
             ..Default::default()
         }
     }
@@ -233,6 +276,16 @@ pub struct Message {
     pub mentions: Option<Vec<String>>,
     pub mention_roles: Option<Vec<String>>,
     pub mention_everyone: Option<bool>,
+    pub pinned_at: Option<String>,
+    pub persona: Option<Persona>,
+}
+
+/// Posted for someone without an account here (the Minecraft Chat Bridge).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Persona {
+    pub name: String,
+    pub avatar_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -251,6 +304,110 @@ pub struct MessagesPage {
     pub replies: Option<HashMap<String, ReplyPreview>>,
     pub people: Option<HashMap<String, Person>>,
     pub perms: Option<i64>,
+}
+
+/// A slash command from a bot in this chat.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Command {
+    pub bot: String,
+    pub bot_name: String,
+    pub avatar_url: Option<String>,
+    pub name: String,
+    pub description: String,
+    pub options: Vec<CommandOption>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct CommandOption {
+    pub name: String,
+    pub description: Option<String>,
+    pub required: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct ForumTag {
+    pub id: String,
+    pub name: String,
+    pub emoji: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ForumPost {
+    pub id: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub author: Option<Person>,
+    pub preview: Option<String>,
+    pub image: Option<String>,
+    pub locked: bool,
+    pub pinned: bool,
+    pub messages: u32,
+    pub created_at: String,
+    pub last_activity: String,
+    pub new: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ForumInfo {
+    pub id: String,
+    pub name: String,
+    pub kind: Option<String>,
+    pub topic: Option<String>,
+    pub available_tags: Vec<ForumTag>,
+    pub server_id: Option<String>,
+}
+
+/// GET /channels/{forum}/posts
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ForumPage {
+    pub forum: ForumInfo,
+    pub can_post: bool,
+    pub can_moderate: bool,
+    pub posts: Vec<ForumPost>,
+}
+
+/// Someone in a voice room (a server voice channel or a group call).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct VoiceState {
+    pub channel_id: String,
+    pub uuid: String,
+    pub muted: bool,
+    pub deafened: bool,
+    pub streaming: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Ban {
+    pub uuid: String,
+    pub reason: Option<String>,
+    pub person: Option<Person>,
+}
+
+/// GET /invites/{code}
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct InvitePreview {
+    pub server: InviteServer,
+    pub joined: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct InviteServer {
+    pub id: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub description: Option<String>,
+    pub members: u32,
+    pub online: u32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -285,15 +442,25 @@ pub struct Channel {
     pub position: Option<i64>,
     pub unread: Option<u32>,
     pub perms: Option<i64>,
+    pub slowmode: Option<u32>,
+    pub user_limit: Option<u32>,
+    pub available_tags: Option<Vec<ForumTag>>,
+    pub server_id: Option<String>,
 }
 
 impl Channel {
     pub fn kind(&self) -> &str {
         self.kind.as_deref().unwrap_or("text")
     }
-    /// Text and announcement channels open here; the rest (voice, forums...) open in the browser.
+    /// Text and announcement channels (and forum posts) are chats.
     pub fn is_chat(&self) -> bool {
-        matches!(self.kind(), "text" | "announcement")
+        matches!(self.kind(), "text" | "announcement" | "post")
+    }
+    pub fn is_voice(&self) -> bool {
+        matches!(self.kind(), "voice" | "stage")
+    }
+    pub fn is_forum(&self) -> bool {
+        matches!(self.kind(), "forum" | "media")
     }
 }
 
@@ -306,6 +473,9 @@ pub struct Role {
     pub position: i64,
     pub hoist: Option<bool>,
     pub is_default: Option<bool>,
+    pub permissions: i64,
+    pub mentionable: Option<bool>,
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -316,6 +486,29 @@ pub struct ServerInfo {
     pub icon_url: Option<String>,
     pub description: Option<String>,
     pub owner: Option<String>,
+    pub invite_code: Option<String>,
+    pub vanity: Option<String>,
+    pub banner_url: Option<String>,
+    pub accent_color: Option<String>,
+    pub rules: Option<String>,
+    pub system_channel: Option<String>,
+    pub invites_paused: bool,
+    pub onboarding: Vec<OnboardingQuestion>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct OnboardingQuestion {
+    pub question: String,
+    pub multiple: bool,
+    pub options: Vec<OnboardingOption>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct OnboardingOption {
+    pub label: String,
+    pub emoji: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -323,9 +516,60 @@ pub struct ServerInfo {
 pub struct ServerDetail {
     pub server: ServerInfo,
     pub perms: Option<i64>,
+    pub owner: bool,
+    pub top: Option<f64>,
     pub roles: Vec<Role>,
     pub channels: Vec<Channel>,
     pub members: Vec<Person>,
+    pub voice: Vec<VoiceState>,
+    pub onboarded: Option<bool>,
+}
+
+/// Permission bits (server/lib/permbits.ts).
+pub mod perm {
+    pub const VIEW: i64 = 1;
+    pub const SEND: i64 = 2;
+    pub const ATTACH: i64 = 4;
+    pub const REACT: i64 = 8;
+    pub const MANAGE_MESSAGES: i64 = 32;
+    pub const MANAGE_CHANNELS: i64 = 64;
+    pub const MANAGE_ROLES: i64 = 128;
+    pub const MANAGE_SERVER: i64 = 256;
+    pub const KICK: i64 = 512;
+    pub const BAN: i64 = 1024;
+    pub const INVITE: i64 = 2048;
+    pub const CHANGE_NICK: i64 = 4096;
+    pub const CONNECT: i64 = 16384;
+    pub const SPEAK: i64 = 32768;
+    pub const STREAM: i64 = 65536;
+    pub const ADMIN: i64 = 1073741824;
+    /// What a set of permissions allows (administrators: everything).
+    pub fn has(perms: i64, p: i64) -> bool {
+        perms & ADMIN != 0 || perms & p == p
+    }
+    /// Editable in role settings: (bit, name).
+    pub const NAMED: [(i64, &str); 20] = [
+        (VIEW, "See channels"),
+        (MANAGE_CHANNELS, "Manage channels"),
+        (MANAGE_ROLES, "Manage roles"),
+        (MANAGE_SERVER, "Manage server"),
+        (262144, "Add bots"),
+        (INVITE, "Create invites"),
+        (CHANGE_NICK, "Change nickname"),
+        (8192, "Manage nicknames"),
+        (KICK, "Kick members"),
+        (BAN, "Ban members"),
+        (131072, "Time out members"),
+        (SEND, "Send messages"),
+        (ATTACH, "Attach files"),
+        (REACT, "Add reactions"),
+        (16, "Mention @everyone"),
+        (MANAGE_MESSAGES, "Manage messages"),
+        (CONNECT, "Join voice"),
+        (SPEAK, "Speak"),
+        (STREAM, "Share screen"),
+        (ADMIN, "Administrator"),
+    ];
 }
 
 #[derive(Debug, Clone, Deserialize)]

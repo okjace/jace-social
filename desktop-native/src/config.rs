@@ -14,11 +14,24 @@ pub struct Prefs {
     pub appearance: String,
     /// Zoom on top of your account's text size.
     pub zoom: f32,
+    /// Look for a new version (a few seconds after starting, then every 6 hours).
+    pub check_updates: bool,
+    /// Calls: the microphone and speakers to use (empty: the computer's default).
+    pub mic: String,
+    pub speakers: String,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { close_to_tray: true, notifications: true, appearance: "account".into(), zoom: 1.0 }
+        Prefs {
+            close_to_tray: true,
+            notifications: true,
+            appearance: "account".into(),
+            zoom: 1.0,
+            check_updates: true,
+            mic: String::new(),
+            speakers: String::new(),
+        }
     }
 }
 

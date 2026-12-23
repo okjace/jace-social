@@ -8,7 +8,9 @@ use crate::desktop::{self, DesktopCmd, Sink, Tray};
 use crate::images::Images;
 use crate::live::{Live, LiveEvent};
 use crate::models::*;
+use crate::secrets::{Account, Accounts};
 use crate::theme::Theme;
+use serde_json::Value;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
@@ -34,6 +36,28 @@ pub enum Msg {
     Toast(String),
     Expired,
     StatusSet(Me),
+    /// an API action finished (`App::act`): what to do next
+    Acted(Result<Value, ApiError>, Option<After>),
+    Profile(String, Result<Profile, ApiError>),
+    Commands(String, Vec<Command>),
+    Pins(String, MessagesPage),
+    Forum(String, ForumPage),
+    Edited { key: String, id: i64, body: String, result: Result<(), ApiError> },
+    Update(Option<crate::update::Release>),
+    Updated(Result<(), String>),
+    Call(crate::calls::CallEvent),
+}
+
+pub type After = Box<dyn FnOnce(&mut App, Value) + Send>;
+
+/// A forum's posts as last loaded, and the filters.
+#[derive(Default)]
+pub struct ForumState {
+    pub page: Option<ForumPage>,
+    pub loading: bool,
+    pub sort: String,
+    pub tag: Option<String>,
+    pub query: String,
 }
 
 #[derive(Clone)]
@@ -92,6 +116,13 @@ pub struct Chat {
     pub last_typing: Option<Instant>,
     pub revealed: HashSet<i64>,
     pub perms: Option<i64>,
+    /// editing one of your messages in the message box (what you were writing is kept)
+    pub editing: Option<i64>,
+    pub saved_draft: String,
+    pub cmd_sel: usize,
+    /// a message jumped to: highlighted for a moment
+    pub highlight: Option<(i64, Instant)>,
+    pub jump_after_load: Option<i64>,
     // scrolling (ui_chat.rs)
     pub layouts: HashMap<i64, crate::ui_chat::RowLayout>,
     pub pending_offset: Option<f32>,
@@ -116,6 +147,11 @@ impl Chat {
             last_typing: None,
             revealed: HashSet::new(),
             perms: None,
+            editing: None,
+            saved_draft: String::new(),
+            cmd_sel: 0,
+            highlight: None,
+            jump_after_load: None,
             layouts: HashMap::new(),
             pending_offset: None,
             last_offset: 0.0,
@@ -173,6 +209,33 @@ pub struct App {
     pub first_ready: Option<Duration>,
     pub window_title: String,
     pub shots: Option<crate::shots::Shots>,
+    pub accounts: Accounts,
+    /// signing in to one more account (the others stay signed in)
+    pub adding_account: bool,
+    pub profile: Option<(String, Option<Profile>)>,
+    pub modal: Option<crate::ui_more::Modal>,
+    pub commands: HashMap<String, Vec<Command>>,
+    commands_asked: HashSet<String>,
+    pub pins: Option<(String, Option<MessagesPage>)>,
+    /// the forum shown in the main panel (its posts open as chats)
+    pub forum: Option<String>,
+    pub forums: HashMap<String, ForumState>,
+    /// forum posts you opened: post id -> (forum id, title)
+    pub posts: HashMap<String, (String, String)>,
+    pub update: Option<crate::update::Release>,
+    pub updating: bool,
+    last_update_check: Option<Instant>,
+    pub update_dismissed: Option<String>,
+    /// calls: the call stage shown above a voice channel, the screen picked to show big, one
+    /// shown over the whole window, and the shared screens' textures
+    pub stage_open: bool,
+    pub focused_screen: Option<String>,
+    pub full_screen: Option<String>,
+    pub screen_tex: HashMap<String, (u64, egui::TextureHandle)>,
+    pub calls: crate::calls::Calls,
+    pub pending_confirm: Option<crate::ui_more::Confirmed>,
+    /// server onboarding answers being picked: server -> (picks per question, agreed to the rules)
+    pub onboarding: HashMap<String, (Vec<HashSet<usize>>, bool)>,
 }
 
 pub fn wayland() -> bool {
@@ -210,6 +273,13 @@ impl App {
         let prefs = Prefs::load();
         let theme = Theme::build("dark", false, None, None);
         let images = Images::new(api.clone(), ctx.clone());
+        let calls = {
+            let (tx, ctx) = (tx.clone(), ctx.clone());
+            crate::calls::Calls::new(api.clone(), move |e| {
+                let _ = tx.send(Msg::Call(e));
+                ctx.request_repaint();
+            })
+        };
         let mut app = App {
             api,
             ctx: ctx.clone(),
@@ -256,10 +326,36 @@ impl App {
             first_ready: None,
             window_title: desktop::APP_NAME.to_string(),
             shots: crate::shots::Shots::from_env(),
+            accounts: Accounts::default(),
+            adding_account: false,
+            profile: None,
+            modal: None,
+            commands: HashMap::new(),
+            commands_asked: HashSet::new(),
+            pins: None,
+            forum: None,
+            forums: HashMap::new(),
+            posts: HashMap::new(),
+            update: None,
+            updating: false,
+            last_update_check: None,
+            update_dismissed: None,
+            stage_open: true,
+            focused_screen: None,
+            full_screen: None,
+            screen_tex: HashMap::new(),
+            calls,
+            pending_confirm: None,
+            onboarding: HashMap::new(),
         };
         app.refresh_theme(&ctx);
+        let (mic, speakers) = (app.prefs.mic.clone(), app.prefs.speakers.clone());
+        app.calls.set_devices(&mic, &speakers);
         // the keyring can take a moment (D-Bus): read it off the UI thread
-        app.spawn(|_| Some(Msg::Token(crate::secrets::load())));
+        app.spawn(|_| {
+            let a = Accounts::load();
+            Some(Msg::Token(serde_json::to_string(&a).ok()))
+        });
         app.start_at_login = false;
         let tx = app.tx.clone();
         let c2 = ctx.clone();
@@ -277,6 +373,39 @@ impl App {
 
     pub fn toast(&mut self, s: impl Into<String>) {
         self.toast = Some((s.into(), Instant::now()));
+    }
+
+    /// Run an API call off the UI thread; `after` gets the answer (errors become a toast).
+    pub fn act(&self, method: &'static str, path: impl Into<String>, body: Option<Value>, after: impl FnOnce(&mut App, Value) + Send + 'static) {
+        let path = path.into();
+        let after: After = Box::new(after);
+        self.spawn(move |api| Some(Msg::Acted(api.call(method, &path, body.as_ref()), Some(after))));
+    }
+
+    /// The same with a picture as the body (POST /me/avatar, /servers/{id}/icon...).
+    pub fn act_raw(&self, method: &'static str, path: impl Into<String>, mime: String, data: Vec<u8>, after: impl FnOnce(&mut App, Value) + Send + 'static) {
+        let path = path.into();
+        let after: After = Box::new(after);
+        self.spawn(move |api| Some(Msg::Acted(api.call_raw(method, &path, &mime, data), Some(after))));
+    }
+
+    /// Pick one picture file (for a profile picture, icon or banner), then do something with it.
+    pub fn pick_picture(&self, then: impl FnOnce(&mut App, PendingFile) + Send + 'static) {
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        let then: Box<dyn FnOnce(&mut App, PendingFile) + Send> = Box::new(then);
+        let pick = move || {
+            let Some(p) = rfd::FileDialog::new().set_title("Choose a picture").add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp"]).pick_file() else { return };
+            let Some(f) = read_files(vec![p], 0).into_iter().next() else { return };
+            if f.data.len() > 4 << 20 {
+                let _ = tx.send(Msg::Toast("That picture is too big (4 MB at most)".into()));
+            } else {
+                let after: After = Box::new(move |app, _| then(app, f));
+                let _ = tx.send(Msg::Acted(Ok(Value::Null), Some(after)));
+            }
+            ctx.request_repaint();
+        };
+        if cfg!(target_os = "macos") { pick() } else { std::thread::spawn(pick); }
     }
 
     fn api_err(&mut self, e: ApiError) {
@@ -320,11 +449,45 @@ impl App {
     // ------------------------------------------------------------------- signing in
 
     fn signed_in(&mut self, token: String) {
-        crate::secrets::save(&token);
+        // saved with the account's id once /me answers (Msg::Me)
+        self.reset();
+        self.adding_account = false;
         self.api.set_token(Some(token));
         self.signin = SignIn::default();
         self.phase = Phase::Starting;
         self.spawn(|api| Some(Msg::Me(api.me())));
+    }
+
+    /// Use another signed-in account.
+    pub fn switch_account(&mut self, uuid: &str) {
+        let Some(a) = self.accounts.accounts.iter().find(|a| a.uuid == uuid).cloned() else { return };
+        let api = self.api.clone();
+        std::thread::spawn(move || api.offline());
+        self.calls.hang_up_all();
+        self.reset();
+        self.accounts.active = a.uuid.clone();
+        self.accounts.save();
+        self.api.set_token(Some(a.token));
+        self.phase = Phase::Starting;
+        self.spawn(|api| Some(Msg::Me(api.me())));
+    }
+
+    /// Sign in to one more account (the others stay signed in).
+    pub fn add_account(&mut self) {
+        self.adding_account = true;
+        self.settings_open = false;
+        self.signin = SignIn::default();
+        self.phase = Phase::SignedOut;
+    }
+
+    pub fn cancel_add_account(&mut self) {
+        self.cancel_sign_in();
+        self.adding_account = false;
+        if self.me.is_some() {
+            self.phase = Phase::Ready;
+        } else if let Some(a) = self.accounts.current().cloned() {
+            self.switch_account(&a.uuid);
+        }
     }
 
     pub fn sign_in_jace(&mut self) {
@@ -407,27 +570,41 @@ impl App {
         self.signin = SignIn::default();
     }
 
+    /// Sign this account out; another signed-in account takes over, if there is one.
     pub fn sign_out(&mut self) {
-        let api = self.api.clone();
+        let token = self.api.token();
+        let me = self.me.as_ref().map(|m| m.uuid.clone()).unwrap_or_default();
         std::thread::spawn(move || {
+            let api = Api::new();
+            api.set_token(token);
             api.offline();
             api.sign_out();
-            api.set_token(None);
         });
-        crate::secrets::clear();
+        self.calls.hang_up_all();
+        self.accounts.remove(&me);
+        self.accounts.save();
+        self.api.set_token(None);
         self.reset();
-        self.phase = Phase::SignedOut;
+        match self.accounts.current().map(|a| a.uuid.clone()) {
+            Some(next) => self.switch_account(&next),
+            None => self.phase = Phase::SignedOut,
+        }
     }
 
     fn expired(&mut self) {
-        crate::secrets::clear();
+        let me = self.me.as_ref().map(|m| m.uuid.clone()).or_else(|| self.accounts.current().map(|a| a.uuid.clone())).unwrap_or_default();
+        self.accounts.remove(&me);
+        self.accounts.save();
         self.api.set_token(None);
+        self.calls.hang_up_all();
         self.reset();
         self.phase = Phase::SignedOut;
+        self.adding_account = !self.accounts.accounts.is_empty();
         self.signin.error = Some("You were signed out - sign in again".into());
     }
 
     fn reset(&mut self) {
+        self.calls.hang_up_all();
         self.live = None;
         self.me = None;
         self.friends = FriendsData::default();
@@ -440,6 +617,15 @@ impl App {
         self.view = View::Home;
         self.images.clear();
         self.settings_open = false;
+        self.profile = None;
+        self.modal = None;
+        self.commands.clear();
+        self.commands_asked.clear();
+        self.pins = None;
+        self.forum = None;
+        self.forums.clear();
+        self.posts.clear();
+        self.typing.clear();
         if let Some(t) = &mut self.tray {
             t.set_unread(0);
         }
@@ -508,6 +694,7 @@ impl App {
     }
 
     pub fn open_chat(&mut self, t: Target) {
+        self.forum = None;
         let key = t.key();
         let fresh = !self.chats.get(&key).is_some_and(|c| c.loaded);
         self.chats.entry(key.clone()).or_insert_with(|| Chat::new(t.clone()));
@@ -523,8 +710,12 @@ impl App {
     pub fn open_server(&mut self, id: &str) {
         self.view = View::Server(id.to_string());
         self.open = None;
+        self.forum = None;
         if let Some(c) = self.last_channel.get(id).cloned() {
-            self.open_chat(Target::Channel(c));
+            match c.strip_prefix("forum:") {
+                Some(f) => self.open_forum(f),
+                None => self.open_chat(Target::Channel(c)),
+            }
         } else if let Some(d) = self.details.get(id) {
             if let Some(c) = first_text_channel(d) {
                 self.open_chat(Target::Channel(c));
@@ -597,6 +788,37 @@ impl App {
         if (body.is_empty() && chat.files.is_empty()) || chat.sending {
             return;
         }
+        // saving an edit
+        if let Some(id) = chat.editing {
+            if body.is_empty() {
+                return;
+            }
+            chat.sending = true;
+            let b = body.clone();
+            self.spawn(move |api| Some(Msg::Edited { key, id, body: b.clone(), result: api.edit_message(&t, id, &b) }));
+            return;
+        }
+        // a bot's slash command
+        if let (Target::Channel(c), Some(rest)) = (&t, body.strip_prefix('/')) {
+            let name = rest.split_whitespace().next().unwrap_or("");
+            if let Some(cmd) = self.commands.get(c).and_then(|cs| cs.iter().find(|x| x.name == name)).cloned() {
+                let args = command_args(&cmd, rest[name.len()..].trim());
+                let missing: Vec<&str> = cmd.options.iter().filter(|o| o.required == Some(true) && !args.contains_key(&o.name)).map(|o| o.name.as_str()).collect();
+                if !missing.is_empty() {
+                    self.toast(format!("/{} needs {}", cmd.name, missing.join(", ")));
+                    return;
+                }
+                let chat = self.chats.get_mut(&key).unwrap();
+                chat.sending = true;
+                let c = c.clone();
+                self.spawn(move |api| {
+                    let r = api.run_command(&c, &cmd.bot, &cmd.name, &args);
+                    Some(Msg::Sent { key, result: r.map(|_| Message::default()) })
+                });
+                return;
+            }
+        }
+        let chat = self.chats.get_mut(&key).unwrap();
         chat.sending = true;
         let reply = chat.reply_to;
         let files = chat.files.clone();
@@ -642,6 +864,151 @@ impl App {
         }
         let t = t.clone();
         self.spawn(move |api| api.delete_message(&t, id).err().map(|e| Msg::Toast(e.message)));
+    }
+
+    /// Edit one of your messages in the message box.
+    pub fn start_edit(&mut self, t: &Target, id: i64) {
+        let Some(c) = self.chats.get_mut(&t.key()) else { return };
+        let Some(m) = c.messages.iter().find(|m| m.id == id) else { return };
+        if c.editing.is_none() {
+            c.saved_draft = std::mem::take(&mut c.draft);
+        }
+        c.draft = m.body.clone();
+        c.editing = Some(id);
+        c.reply_to = None;
+        self.ctx.memory_mut(|mem| mem.request_focus(crate::ui_chat::composer_id(&t.key())));
+    }
+
+    pub fn cancel_edit(&mut self, key: &str) {
+        if let Some(c) = self.chats.get_mut(key) {
+            if c.editing.take().is_some() {
+                c.draft = std::mem::take(&mut c.saved_draft);
+            }
+        }
+    }
+
+    /// Your last message here (the up arrow in an empty message box edits it).
+    pub fn last_own(&self, key: &str) -> Option<i64> {
+        let me = self.me.as_ref()?.uuid.as_str();
+        self.chats.get(key)?.messages.iter().rev().find(|m| m.sender.as_deref() == Some(me) && m.kind.as_deref() != Some("system")).map(|m| m.id)
+    }
+
+    pub fn toggle_pin(&mut self, t: &Target, id: i64) {
+        let Target::Channel(c) = t else { return };
+        let on = self.chats.get(&t.key()).and_then(|ch| ch.messages.iter().find(|m| m.id == id)).is_none_or(|m| m.pinned_at.is_none());
+        if let Some(ch) = self.chats.get_mut(&t.key()) {
+            if let Some(m) = ch.messages.iter_mut().find(|m| m.id == id) {
+                m.pinned_at = if on { Some(chrono::Utc::now().to_rfc3339()) } else { None };
+            }
+        }
+        let c = c.clone();
+        self.spawn(move |api| match api.pin(id, on) {
+            Ok(()) => api.pins(&c).ok().map(|p| Msg::Pins(c, p)).or(Some(Msg::Toast(String::new()))),
+            Err(e) => Some(Msg::Toast(e.message)),
+        });
+        self.toast(if on { "Pinned" } else { "Unpinned" });
+    }
+
+    pub fn show_pins(&mut self, channel: &str) {
+        self.pins = Some((channel.to_string(), None));
+        let c = channel.to_string();
+        self.spawn(move |api| match api.pins(&c) {
+            Ok(p) => Some(Msg::Pins(c, p)),
+            Err(e) => Some(Msg::Toast(e.message)),
+        });
+    }
+
+    /// The bots' slash commands in a channel (asked for once, when you first type "/").
+    pub fn want_commands(&mut self, channel: &str) {
+        if self.commands_asked.insert(channel.to_string()) {
+            let c = channel.to_string();
+            self.spawn(move |api| Some(Msg::Commands(c.clone(), api.commands(&c).unwrap_or_default())));
+        }
+    }
+
+    pub fn open_profile(&mut self, uuid: &str) {
+        if uuid.is_empty() {
+            return;
+        }
+        self.profile = Some((uuid.to_string(), None));
+        let u = uuid.to_string();
+        self.spawn(move |api| Some(Msg::Profile(u.clone(), api.profile(&u))));
+    }
+
+    pub fn open_forum(&mut self, id: &str) {
+        self.open = None;
+        self.forum = Some(id.to_string());
+        if let View::Server(s) = &self.view {
+            self.last_channel.insert(s.clone(), format!("forum:{id}"));
+        }
+        self.load_forum(id);
+    }
+
+    pub fn load_forum(&mut self, id: &str) {
+        let f = self.forums.entry(id.to_string()).or_insert_with(|| ForumState { sort: "active".into(), ..Default::default() });
+        f.loading = true;
+        let (sort, tag, q, id) = (f.sort.clone(), f.tag.clone(), f.query.clone(), id.to_string());
+        self.spawn(move |api| match api.posts(&id, &sort, tag.as_deref(), &q) {
+            Ok(p) => Some(Msg::Forum(id, p)),
+            Err(e) => Some(Msg::Toast(e.message)),
+        });
+    }
+
+    /// Scroll to a message (loading older pages until it's there, up to a point).
+    pub fn jump_to(&mut self, t: &Target, id: i64) {
+        let Some(c) = self.chats.get_mut(&t.key()) else { return };
+        let mut y: f32 = 56.0;
+        for m in &c.messages {
+            if m.id == id {
+                c.pending_offset = Some((y - 80.0).max(0.0));
+                c.highlight = Some((id, Instant::now()));
+                return;
+            }
+            y += c.layouts.get(&m.id).map(|l| l.height).unwrap_or(0.0);
+        }
+        if c.has_more && c.messages.first().is_some_and(|m| m.id > id) {
+            c.jump_after_load = Some(id);
+            self.load_chat(t, true);
+        } else {
+            self.toast("Couldn't find that message");
+        }
+    }
+
+    /// Your own profile changed (PATCH /me answers with it).
+    pub fn learn_me(&mut self, me: Me) {
+        self.learn([me.as_person()]);
+        if let Some(m) = &mut self.me {
+            let (inbox, realtime) = (m.inbox.clone(), m.realtime.clone());
+            *m = Me { inbox: if me.inbox.is_empty() { inbox } else { me.inbox.clone() }, realtime: if me.realtime.url.is_empty() { realtime } else { me.realtime.clone() }, ..me };
+        }
+    }
+
+    pub fn apply_update(&mut self) {
+        let Some(r) = self.update.clone() else { return };
+        self.updating = true;
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Updated(crate::update::apply(&r)));
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn check_for_update(&mut self, tell: bool) {
+        self.last_update_check = Some(Instant::now());
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let r = crate::update::check();
+            if tell && r.is_none() {
+                let _ = tx.send(Msg::Toast("You have the newest version".into()));
+            }
+            let _ = tx.send(Msg::Update(r));
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn open_post(&mut self, forum: &str, post: &str, title: &str) {
+        self.posts.insert(post.to_string(), (forum.to_string(), title.to_string()));
+        self.open_chat(Target::Channel(post.to_string()));
     }
 
     pub fn typed(&mut self) {
@@ -761,7 +1128,7 @@ impl App {
         self.people.get(uuid).map(|p| p.shown_name().to_string()).unwrap_or_else(|| "Someone".into())
     }
 
-    fn learn(&mut self, people: impl IntoIterator<Item = Person>) {
+    pub fn learn(&mut self, people: impl IntoIterator<Item = Person>) {
         for p in people {
             if p.uuid.is_empty() {
                 continue;
@@ -793,6 +1160,7 @@ impl App {
         while let Ok(m) = self.rx.try_recv() {
             self.handle(ctx, m);
         }
+        self.images.still = self.me.as_ref().and_then(|m| m.settings.reduce_motion).unwrap_or(false);
         self.images.poll(ctx);
         let now = Instant::now();
         let due: Vec<&'static str> = self.due.iter().filter(|(_, t)| **t <= now).map(|(k, _)| *k).collect();
@@ -825,6 +1193,18 @@ impl App {
                 None
             });
             ctx.request_repaint_after(Duration::from_secs(121));
+        }
+        // updates: a few seconds after starting, then every 6 hours
+        if self.phase == Phase::Ready && self.prefs.check_updates {
+            let due = match self.last_update_check {
+                None => self.started.elapsed() > Duration::from_secs(8),
+                Some(t) => t.elapsed() > Duration::from_secs(6 * 3600),
+            };
+            if due {
+                self.check_for_update(false);
+            } else if self.last_update_check.is_none() {
+                ctx.request_repaint_after(Duration::from_secs(9).saturating_sub(self.started.elapsed()));
+            }
         }
         // typing indicators fade after 8 s
         let mut next_typing: Option<Duration> = None;
@@ -882,13 +1262,16 @@ impl App {
 
     fn handle(&mut self, ctx: &egui::Context, m: Msg) {
         match m {
-            Msg::Token(t) => match t {
-                Some(t) => {
-                    self.api.set_token(Some(t));
-                    self.spawn(|api| Some(Msg::Me(api.me())));
+            Msg::Token(t) => {
+                self.accounts = t.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+                match self.accounts.current().cloned() {
+                    Some(a) => {
+                        self.api.set_token(Some(a.token));
+                        self.spawn(|api| Some(Msg::Me(api.me())));
+                    }
+                    None => self.phase = Phase::SignedOut,
                 }
-                None => self.phase = Phase::SignedOut,
-            },
+            }
             Msg::Me(r) => match r {
                 Ok(me) => {
                     let first = self.me.is_none();
@@ -900,6 +1283,16 @@ impl App {
                         }));
                     }
                     self.learn([me.as_person()]);
+                    self.calls.set_me(&me.uuid);
+                    // remember this account (its token, name and picture for the account switcher)
+                    if let Some(token) = self.api.token() {
+                        let a = Account { uuid: me.uuid.clone(), name: me.shown_name().to_string(), avatar_url: me.avatar_url.clone(), token };
+                        let known = self.accounts.accounts.iter().any(|x| x.uuid == a.uuid && x.name == a.name && x.avatar_url == a.avatar_url && x.token == a.token);
+                        if !known || self.accounts.active != a.uuid {
+                            self.accounts.put(a);
+                            self.accounts.save();
+                        }
+                    }
                     self.me = Some(me);
                     self.phase = Phase::Ready;
                     self.refresh_theme(ctx);
@@ -956,7 +1349,7 @@ impl App {
                 let id = d.server.id.clone();
                 let ps: Vec<Person> = d.members.iter().map(|p| Person { nickname: None, ..p.clone() }).collect();
                 self.learn(ps);
-                let first_open = self.view == View::Server(id.clone()) && self.open.is_none();
+                let first_open = self.view == View::Server(id.clone()) && self.open.is_none() && self.forum.is_none();
                 let total: u32 = d.channels.iter().map(|c| c.unread.unwrap_or(0)).sum();
                 if let Some(s) = self.servers.iter_mut().find(|s| s.id == id) {
                     s.unread = total;
@@ -1001,6 +1394,21 @@ impl App {
                         chat.messages = msgs;
                     }
                     chat.has_more = n >= 50;
+                    if let Some(id) = chat.jump_after_load.take() {
+                        let t = chat.target.clone();
+                        if chat.messages.iter().any(|m| m.id == id) {
+                            // after it's laid out (the next frame)
+                            let c = self.ctx.clone();
+                            let tx = self.tx.clone();
+                            let after: After = Box::new(move |app, _| app.jump_to(&t, id));
+                            let _ = tx.send(Msg::Acted(Ok(Value::Null), Some(after)));
+                            c.request_repaint();
+                        } else if chat.has_more {
+                            chat.jump_after_load = Some(id);
+                            chat.prepend_height = None;
+                            self.load_chat(&t, true);
+                        }
+                    }
                 } else {
                     chat.loading = false;
                     let newest = page.messages;
@@ -1034,7 +1442,8 @@ impl App {
                         chat.files.clear();
                         chat.reply_to = None;
                         chat.last_typing = None;
-                        if !chat.messages.iter().any(|x| x.id == m.id) {
+                        // (a slash command answers with no message: the bot's reply comes live)
+                        if m.id != 0 && !chat.messages.iter().any(|x| x.id == m.id) {
                             chat.messages.push(m);
                         }
                         chat.pending_offset = Some(f32::MAX);
@@ -1084,6 +1493,74 @@ impl App {
                     m.status = me.status;
                 }
             }
+            Msg::Acted(r, after) => match r {
+                Ok(v) => {
+                    if let Some(f) = after {
+                        f(self, v);
+                    }
+                }
+                Err(e) => self.api_err(e),
+            },
+            Msg::Profile(u, r) => match r {
+                Ok(p) => {
+                    if self.profile.as_ref().is_some_and(|(x, _)| *x == u) {
+                        self.learn([p.person.clone()]);
+                        self.profile = Some((u, Some(p)));
+                    }
+                }
+                Err(e) => {
+                    self.profile = None;
+                    self.api_err(e);
+                }
+            },
+            Msg::Commands(c, cmds) => {
+                self.commands.insert(c, cmds);
+            }
+            Msg::Pins(c, page) => {
+                self.learn(page.people.clone().unwrap_or_default().into_values());
+                if self.pins.as_ref().is_some_and(|(x, _)| *x == c) {
+                    self.pins = Some((c, Some(page)));
+                }
+            }
+            Msg::Forum(id, page) => {
+                let ps: Vec<Person> = page.posts.iter().filter_map(|p| p.author.clone()).collect();
+                self.learn(ps);
+                let f = self.forums.entry(id).or_default();
+                f.loading = false;
+                f.page = Some(page);
+            }
+            Msg::Edited { key, id, body, result } => {
+                if let Some(c) = self.chats.get_mut(&key) {
+                    c.sending = false;
+                    match result {
+                        Ok(()) => {
+                            if let Some(m) = c.messages.iter_mut().find(|m| m.id == id) {
+                                m.body = body;
+                                m.edited_at = Some(chrono::Utc::now().to_rfc3339());
+                            }
+                            c.editing = None;
+                            c.draft = std::mem::take(&mut c.saved_draft);
+                        }
+                        Err(e) => self.api_err(e),
+                    }
+                }
+            }
+            Msg::Update(r) => {
+                if let Some(r) = r {
+                    self.update = Some(r);
+                }
+            }
+            Msg::Updated(r) => {
+                self.updating = false;
+                match r {
+                    Ok(()) => {
+                        self.quitting = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    Err(e) => self.toast(format!("Couldn't update: {e}")),
+                }
+            }
+            Msg::Call(ev) => self.on_call_event(ev),
         }
     }
 
@@ -1205,6 +1682,15 @@ impl App {
                 v.retain(|(n, _)| *n != name);
                 v.push((name, Instant::now()));
             }
+            "call" | "voice_signal" => self.calls.live(&e.event, &e.payload),
+            "voice" => {
+                self.calls.live(&e.event, &e.payload);
+                if let Some(sid) = e.str("server_id").map(str::to_string) {
+                    if self.details.contains_key(&sid) {
+                        self.refresh_server(&sid);
+                    }
+                }
+            }
             "reconnected" => {
                 self.refresh_all();
                 if let Some(t) = self.open.clone() {
@@ -1213,6 +1699,44 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn on_call_event(&mut self, ev: crate::calls::CallEvent) {
+        use crate::calls::CallEvent;
+        match ev {
+            CallEvent::Changed => {}
+            CallEvent::Ended(reason) => {
+                self.toast(&reason);
+                self.screen_tex.clear();
+                self.full_screen = None;
+                self.focused_screen = None;
+            }
+            CallEvent::Error(e) => self.toast(&e),
+            CallEvent::Incoming(name) => {
+                self.notify("Incoming call", &format!("{name} is calling you"), true, &[], None, None);
+                // a hidden window comes back for a call
+                if self.hidden {
+                    let ctx = self.ctx.clone();
+                    self.show(&ctx);
+                }
+            }
+            CallEvent::Room(channel) => {
+                self.stage_open = true;
+                let sid = self.details.iter().find(|(_, d)| d.channels.iter().any(|c| c.id == channel)).map(|(k, _)| k.clone());
+                if let Some(sid) = sid {
+                    self.refresh_server(&sid);
+                }
+            }
+        }
+    }
+
+    pub fn start_call(&mut self, uuid: &str) {
+        if self.calls.active() {
+            self.toast("You're already in a call");
+            return;
+        }
+        let name = self.name_of(uuid);
+        self.calls.call(uuid, &name);
     }
 
     fn clear_typing(&mut self, key: &str, name: Option<&str>) {
@@ -1270,13 +1794,50 @@ impl App {
     }
 }
 
+/// A slash command's arguments from what was typed after its name: `option:value` pairs, or
+/// values in the options' order (the last option takes the rest of the line).
+pub fn command_args(cmd: &Command, rest: &str) -> serde_json::Map<String, Value> {
+    let mut out = serde_json::Map::new();
+    let names: Vec<&str> = cmd.options.iter().map(|o| o.name.as_str()).collect();
+    let mut positional: Vec<&str> = vec![];
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let mut i = 0;
+    while i < words.len() {
+        let w = words[i];
+        if let Some((k, v)) = w.split_once(':').or_else(|| w.split_once('=')) {
+            if names.contains(&k) {
+                // the value runs until the next "name:"
+                let mut val = vec![v];
+                while i + 1 < words.len() && !words[i + 1].split_once(':').or_else(|| words[i + 1].split_once('=')).is_some_and(|(k2, _)| names.contains(&k2)) {
+                    i += 1;
+                    val.push(words[i]);
+                }
+                out.insert(k.to_string(), Value::String(val.join(" ")));
+                i += 1;
+                continue;
+            }
+        }
+        positional.push(w);
+        i += 1;
+    }
+    let free: Vec<&str> = names.iter().copied().filter(|n| !out.contains_key(*n)).collect();
+    for (j, n) in free.iter().enumerate() {
+        if positional.is_empty() {
+            break;
+        }
+        let v = if j + 1 == free.len() { positional.drain(..).collect::<Vec<_>>().join(" ") } else { positional.remove(0).to_string() };
+        out.insert(n.to_string(), Value::String(v));
+    }
+    out
+}
+
 pub fn first_text_channel(d: &ServerDetail) -> Option<String> {
     let mut chans: Vec<&Channel> = d.channels.iter().filter(|c| c.is_chat()).collect();
     chans.sort_by_key(|c| (c.parent_id.is_some(), c.position.unwrap_or(0)));
     chans.first().map(|c| c.id.clone())
 }
 
-fn read_files(paths: Vec<std::path::PathBuf>, base: u64) -> Vec<PendingFile> {
+pub fn read_files(paths: Vec<std::path::PathBuf>, base: u64) -> Vec<PendingFile> {
     let mut out = vec![];
     for (i, p) in paths.into_iter().enumerate() {
         let Ok(data) = std::fs::read(&p) else { continue };
@@ -1302,4 +1863,28 @@ fn read_files(paths: Vec<std::path::PathBuf>, base: u64) -> Vec<PendingFile> {
         out.push(PendingFile { name, mime, data: Arc::new(data), dims, id: base + i as u64 });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slash_command_args() {
+        let cmd = Command {
+            name: "say".into(),
+            options: vec![
+                CommandOption { name: "to".into(), ..Default::default() },
+                CommandOption { name: "text".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let a = command_args(&cmd, "steve hello there");
+        assert_eq!(a["to"], "steve");
+        assert_eq!(a["text"], "hello there");
+        let b = command_args(&cmd, "text:hi you to:alex");
+        assert_eq!(b["to"], "alex");
+        assert_eq!(b["text"], "hi you");
+        assert!(command_args(&cmd, "").is_empty());
+    }
 }

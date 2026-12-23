@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jace Social native: browser call test</title>
+<style>body{font:14px system-ui;background:#111;color:#eee;margin:16px} canvas{width:320px;border-radius:8px} pre{white-space:pre-wrap}</style>
+<h3>Browser ↔ native call test</h3>
+<p>Calls the app's WebRTC stack (cargo test browser_interop -- --ignored) like the website does: a tone and a "screen" (this canvas) go out; the app sends a tone back.</p>
+<canvas id="c" width="640" height="360"></canvas>
+<pre id="log"></pre>
+<script>
+const log = (s) => { document.getElementById("log").textContent += s + "\n"; };
+(async () => {
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  const ac = new AudioContext();
+  const osc = ac.createOscillator();
+  osc.frequency.value = 330;
+  const dst = ac.createMediaStreamDestination();
+  osc.connect(dst);
+  osc.start();
+  const c = document.getElementById("c"), g = c.getContext("2d");
+  let n = 0;
+  setInterval(() => { g.fillStyle = `hsl(${(n++ * 7) % 360},70%,45%)`; g.fillRect(0, 0, 640, 360); g.fillStyle = "#fff"; g.font = "48px sans-serif"; g.fillText("frame " + n, 40, 190); }, 66);
+  const screen = c.captureStream(15);
+  const mic = new MediaStream([dst.stream.getAudioTracks()[0]]);
+  pc.addTrack(mic.getAudioTracks()[0], mic);
+  pc.addTrack(screen.getVideoTracks()[0], screen);
+  let peak = 0;
+  pc.ontrack = (e) => {
+    log("track from the app: " + e.track.kind);
+    const st = new MediaStream([e.track]);
+    if (e.track.kind !== "audio") { const v = document.createElement("video"); v.muted = true; v.srcObject = st; v.width = 320; document.body.append(v); v.play().catch(() => {}); return; }
+    const a = new Audio(); a.srcObject = st; a.muted = true; a.play().catch(() => {});
+    // how loud the app's sound is, measured (not played)
+    const an = ac.createAnalyser(); ac.createMediaStreamSource(st).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    setInterval(() => { an.getFloatTimeDomainData(buf); peak = Math.max(peak, ...buf.map(Math.abs)); }, 100);
+  };
+  pc.onconnectionstatechange = () => log("connection: " + pc.connectionState);
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((r) => { pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && r(); setTimeout(r, 3000); });
+  const sdp = pc.localDescription.sdp + `a=x-jace-streams:screen=${screen.id}\r\n`;
+  const answer = await (await fetch("/offer", { method: "POST", body: sdp })).text();
+  log("answer has noyield: " + answer.includes("a=x-jace-noyield"));
+  await pc.setRemoteDescription({ type: "answer", sdp: answer.split("\r\n").filter((l) => !l.startsWith("a=x-jace-")).join("\r\n") });
+  await new Promise((r) => setTimeout(r, 6000));
+  const res = {};
+  (await pc.getStats()).forEach((s) => {
+    if (s.type === "inbound-rtp") res["in_" + s.kind] = { packets: s.packetsReceived, frames_decoded: s.framesDecoded, size: s.frameWidth && `${s.frameWidth}x${s.frameHeight}`, decoder: s.decoderImplementation };
+    if (s.type === "outbound-rtp") res["out_" + s.kind] = { packets: s.packetsSent, encoder: s.encoderImplementation, codec: s.codecId };
+    if (s.type === "codec") res[s.id] = s.mimeType + " " + (s.sdpFmtpLine || "");
+  });
+  res.state = pc.connectionState;
+  res.peak_from_app = peak.toFixed(3);
+  log(JSON.stringify(res, null, 1));
+  await fetch("/result", { method: "POST", body: JSON.stringify(res) });
+  log("done");
+})().catch((e) => { log("error: " + e); fetch("/result", { method: "POST", body: JSON.stringify({ error: String(e) }) }); });
+</script>

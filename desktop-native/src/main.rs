@@ -5,6 +5,9 @@
 #![allow(deprecated)]
 
 mod api;
+mod calls;
+mod capture;
+mod media;
 mod app;
 mod config;
 mod desktop;
@@ -18,6 +21,8 @@ mod shots;
 mod theme;
 mod ui;
 mod ui_chat;
+mod ui_more;
+mod update;
 
 use eframe::egui;
 use std::time::Instant;
@@ -31,6 +36,8 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     let hidden = args.iter().any(|a| a == "--hidden");
+    // what an update left behind (the old program on Windows, the old bundle on macOS)
+    std::thread::spawn(update::clean_up);
     let icon = image::load_from_memory(desktop::ICON_PNG).ok().map(|i| {
         let i = i.thumbnail(128, 128).to_rgba8();
         egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() }

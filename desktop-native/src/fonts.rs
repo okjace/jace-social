@@ -94,3 +94,10 @@ pub fn bold_format(mut f: egui::TextFormat) -> egui::TextFormat {
     f.coords.push("wght", BOLD_WEIGHT);
     f
 }
+
+/// Bold text laid out for painting.
+pub fn bold_galley(p: &egui::Painter, text: String, size: f32, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::default();
+    job.append(&text, 0.0, bold_format(egui::TextFormat { font_id: egui::FontId::proportional(size), color, ..Default::default() }));
+    p.layout_job(job)
+}

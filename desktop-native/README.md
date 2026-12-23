@@ -24,7 +24,7 @@ I compared the three Rust GPU toolkits on what this app needs most:
 accessibility today. Its usual weak spot, layout being redone every frame, doesn't matter here:
 message layouts are cached and only the visible rows are painted.
 
-## What it does (milestone 1)
+## What it does
 
 - **Sign in** with Jace (opens the system browser, then polls `/auth/jace/poll`) or with Minecraft
   (Microsoft device code: `/auth/minecraft` + `/auth/minecraft/poll`). The session token is stored
@@ -36,16 +36,39 @@ message layouts are cached and only the visible rows are painted.
   25 s heartbeat and reconnection with backoff. After a reconnect it reloads what it missed.
 - **Friends** with presence and activity (online / idle / Do Not Disturb, playing Minecraft...),
   friend requests (accept, decline, cancel, add by name).
-- **Direct messages, group chats, servers** with text and announcement channels, sorted by
-  category. **Voice channels, forums and calls open in the browser** (`/app#join_voice=...`,
-  `/app#call=...`), since calls aren't in this milestone.
+- **Direct messages, group chats, servers** with text, announcement, voice and forum channels,
+  sorted by category. Make a server or join one with an invite (the + on the rail), answer its
+  onboarding questions, and change it in **Server settings** (overview, channels, roles with every
+  permission, members and their roles, kicks and bans, invites), if your roles allow. Group chats
+  have their own settings (name, people, leave).
+- **Calls and voice channels** in the app: ring a friend from their DM or profile, answer or
+  decline (a native notification and a card in the window), join a voice channel or a group's call
+  by clicking it. Mute, deafen, see who's speaking. **Share your screen** (on Linux through the
+  desktop portal and PipeWire, so it works on Wayland; on Windows and macOS the main display) and
+  watch others' screens, in the call or across the whole window. It speaks the same signalling as
+  the website and the phone apps (`/calls`, `/voice/signal`, `/channels/{id}/voice`) over WebRTC
+  (`webrtc-rs`): Opus sound and H.264 video (OpenH264). Pick your microphone and speakers in
+  Settings.
+- **Forums**: posts with tags, search, newest or recently active, new posts (title, tags, text),
+  then each post is a chat of its own.
 - **Messages**: history with smooth virtualised scrolling (older pages load as you scroll up and
   your place is kept), sending, replies (click a reply to jump to the original), reactions (quick
-  picker, toggle), deleting your own, unread badges (rail, lists, channels, window title, tray),
+  picker, toggle), **editing** your own (Up arrow in an empty box edits your last one), deleting
+  (yours, or anyone's with Manage messages; Shift skips the question), **pins** (pin, unpin, the
+  pinned list with Jump), **slash commands** from the channel's bots (a picker above the box as you
+  type `/`, with each command's options), unread badges (rail, lists, channels, window title, tray),
   mention highlights (you, your roles, @everyone), Markdown (bold, italics, underline, strike,
   spoilers, inline code and code blocks, quotes, headings, lists, links, masked links, mentions),
   link previews, typing indicators.
-- **Pictures**: shown inline, click for full size. Upload from the + button, drag and drop, or paste
+- **Profiles**: click anyone for theirs (banner, about me, pronouns, links, shared servers, message,
+  call, add or remove friend); edit yours (picture, banner, name, handle, status, colour, links).
+- **More than one account**: add another in Settings and switch between them; each one's session
+  is in the keyring.
+- **Updates itself**: it looks for a newer `native-v*` release on GitHub (on start and every 6
+  hours, or when you ask), shows what's new and installs it when you say so (AppImage, the Linux
+  binary, the Windows .exe, the macOS .app), then restarts. You can turn this off.
+- **Pictures**: shown inline, click for full size. Animated GIFs and WebPs play while they're on
+  screen (only their first frame if your account asks for less motion). Upload from the + button, drag and drop, or paste
   (Ctrl/Cmd+V). Uploads go straight to storage through `/uploads`. If storage refuses one, it asks
   again with `{avoid: [provider]}` so the server picks another (Supabase storage).
 - **Native notifications** for new messages and friend requests, following your account's settings
@@ -58,13 +81,23 @@ message layouts are cached and only the visible rows are painted.
   glass, glows, corners, sizes from `server/lib/themeVars.ts`), applied like
   `server/lib/theme.ts`, with all twelve built-in themes. The Glass dark look has frosted panels over
   three soft glows and the green accent. You can also force Glass dark, Light or Dark on this
-  computer. The "focus" layout hides the member list; "mirror" and "dock" show as classic for now.
+  computer. Every layout works: classic, mirror (everything flipped), dock (servers in a bar at the
+  bottom), top (servers across the top), members on the left, compact, wide, cards, centered and
+  focus (no member list). Narrow windows use classic.
 - **Fonts**: the computer's own UI font (Segoe UI, San Francisco, Inter / Noto Sans / DejaVu), plus
   the OS font fallback for emoji (in colour) and other scripts. Nothing is bundled.
 
-Not yet: voice and video calls, screen sharing, editing messages, slash commands, pins, profiles,
-server and group settings, creating servers (the + opens the website), the account switcher, and
-auto-update.
+Not yet:
+
+- **Sending your camera** (you see others' cameras; you can share your screen).
+- Stage channels' speaker requests and raised hands (you can join and listen).
+- Calls between two native apps at the very same moment from both sides: webrtc-rs can't roll an
+  offer back, so both keep theirs and the call settles on a retry after 10 s. With the website or
+  a phone on the other side this doesn't happen (they yield).
+- TURN over TCP or TLS (only UDP TURN and STUN are used).
+- On Linux, screen sharing needs the desktop portal (`xdg-desktop-portal` with your desktop's
+  backend) and PipeWire; sound needs ALSA (PipeWire and PulseAudio provide it) and the system's
+  libopus.
 
 ## Numbers (Linux)
 
@@ -73,18 +106,21 @@ graphics, Linux 7.3, labwc on Wayland), signed in to the mock API below (three f
 
 | | |
 |---|---|
-| Binary size | **17.9 MB** (stripped; links only glibc, everything else is built in or loaded at run time); **8 MB** as a .tar.gz |
-| First frame on screen | **75-105 ms** after start |
-| Friends, chats and servers shown | **310-420 ms** after start (most of it waiting for the API) |
-| Memory while idle | **93-97 MB** resident, of which **30 MB** is the app's own (the rest is shared: the Mesa GPU driver, fonts and libraries) |
-| CPU while idle | **~0 %** (10 ms of CPU time in a minute, window open; it only wakes for events and a 2-minute presence ping) |
+| Binary size | **24 MB** (stripped; was 17.9 MB before calls: WebRTC, OpenH264 and the portal client are most of the difference); **10.7 MB** as a .tar.gz |
+| First frame on screen | **50-110 ms** after start |
+| Friends, chats and servers shown | **280-440 ms** after start (most of it waiting for the API) |
+| Memory while idle | **103 MB** resident, of which **30 MB** is the app's own (the rest is shared: the Mesa GPU driver, fonts and libraries) |
+| CPU while idle | **~0 %** (20 ms of CPU time in a minute, window open; it only wakes for events and a 2-minute presence ping) |
+
+Nothing for calls runs until you make or join one: the call engine (a small Tokio runtime, two
+threads) starts then, and the microphone opens only while you're in a call.
 
 
 Why it's light:
 
 - **No busy loop**: egui repaints only for input, a finished network call or a timer someone asked
   for (typing indicators fading out, the 2-minute presence ping). While idle it sleeps.
-- **Plain threads, no async runtime**: 4 API workers and 3 image workers on blocking `ureq` calls,
+- **Plain threads** (an async runtime only during calls): 4 API workers and 3 image workers on blocking `ureq` calls,
   with one shared keep-alive connection pool. The live connection is one thread.
 - **Pictures are shrunk to the size they're shown at** before going to the GPU, and the least
   recently used are dropped past 160 MB.
@@ -98,17 +134,24 @@ Why it's light:
 ```bash
 cargo build --release          # target/release/jace-social
 cargo test                     # unit tests
-cargo test -- --ignored        # also tests sign-in against the real API (needs the internet)
+cargo test -- --ignored        # also tests sign-in against the real API (needs the internet), and
+                               # waits for a browser at http://127.0.0.1:8796/ for the call test
 ```
 
-Linux needs only a C compiler and Rust (`rustup`). Packages: `packaging/linux/build.sh` (tar.gz and
+The tests include a whole call between two connections on this computer (sound one way, a screen
+the other). `cargo test browser_interop -- --ignored --nocapture` then opening
+http://127.0.0.1:8796/ in Chrome or Firefox (`test/webrtc_interop.html`) checks the same against a
+browser's WebRTC: its tone and screen are decoded here, ours there.
+
+Linux needs a C and C++ compiler, Rust (`rustup`) and the ALSA headers (`libasound2-dev` /
+`alsa-lib`); libopus is opened at run time. Windows and macOS also need CMake (for Opus). Packages: `packaging/linux/build.sh` (tar.gz and
 AppImage) and `packaging/macos/build.sh` (universal `.app` in a `.dmg`, on a Mac). Windows CI zips
 the `.exe` (icon and version info come from `build.rs`).
 
 ### Trying it without an account
 
 ```bash
-python3 ../native-test/mock_api.py 8787 &           # the fake API the phone apps' CI uses
+python3 test/mock_more.py 8787 &                    # the fake API the phone apps' CI uses, plus a forum and pins
 python3 test/mock_realtime.py 8790 &                # a tiny stand-in for Supabase Realtime
 JACE_API_BASE=http://127.0.0.1:8787 JACE_TOKEN=test JACE_REALTIME_URL=http://127.0.0.1:8790 cargo run
 # send it a live event:
@@ -141,7 +184,12 @@ version, add a changelog section and push.
 | `src/api.rs`, `src/models.rs` | The API (`docs/api.md`) and its shapes (`server/lib/client.ts`) |
 | `src/live.rs` | Supabase Realtime (Phoenix) client |
 | `src/theme.rs` | Themes and the glass backdrop |
-| `src/images.rs` | Picture loading, cache and GPU upload |
+| `src/ui_more.rs` | Profiles, pins, server and group settings, new servers, forums, onboarding, the call bar and stage |
+| `src/calls.rs` | Calls and voice rooms: signalling and WebRTC connections |
+| `src/media.rs` | Sound (cpal, Opus, mixing), video (OpenH264), SDP tags |
+| `src/capture.rs` | Screen capture (portal + PipeWire on Linux, xcap elsewhere) |
+| `src/update.rs` | Updating from GitHub releases |
+| `src/images.rs` | Picture loading (animations too), cache and GPU upload |
 | `src/desktop.rs` | Tray, notifications, start at login, browser |
 | `src/secrets.rs`, `src/config.rs` | Keyring and this computer's settings |
 | `src/shots.rs` | The screenshot walkthrough for tests |

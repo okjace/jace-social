@@ -57,6 +57,9 @@ impl Api {
     pub fn set_token(&self, t: Option<String>) {
         *self.token.write() = t;
     }
+    pub fn token(&self) -> Option<String> {
+        self.token.read().clone()
+    }
     pub fn has_token(&self) -> bool {
         self.token.read().is_some()
     }
@@ -101,6 +104,24 @@ impl Api {
     pub fn post<T: DeserializeOwned>(&self, path: &str, body: Value) -> Res<T> {
         let v = self.call("POST", path, Some(&body))?;
         decode(v)
+    }
+
+    /// Send a picture as the request body (profile pictures, server icons, banners).
+    pub fn call_raw(&self, method: &str, path: &str, mime: &str, data: Vec<u8>) -> Res<Value> {
+        let mut b = ureq::http::Request::builder().method(method).uri(format!("{}{}", self.base, path)).header("Content-Type", mime);
+        if let Some(t) = self.token.read().as_deref() {
+            b = b.header("Authorization", format!("Bearer {t}"));
+        }
+        let req = b.body(data).map_err(|_| offline())?;
+        let mut resp = self.agent.run(req).map_err(|_| offline())?;
+        let status = resp.status().as_u16();
+        let data = resp.body_mut().with_config().limit(1 << 20).read_to_vec().map_err(|_| offline())?;
+        let v: Value = serde_json::from_slice(&data).unwrap_or(Value::Null);
+        if !(200..300).contains(&status) {
+            let message = v.get("error").and_then(|e| e.as_str()).map(str::to_string).unwrap_or_else(|| format!("Jace Social error ({status})"));
+            return Err(ApiError { status, message });
+        }
+        Ok(v)
     }
 
     // --- sign-in
@@ -197,6 +218,53 @@ impl Api {
         };
         self.call("DELETE", &path, None)?;
         Ok(())
+    }
+
+    pub fn edit_message(&self, t: &Target, id: i64, body: &str) -> Res<()> {
+        let path = match t {
+            Target::Direct(_) => format!("/messages/direct/{id}"),
+            Target::Channel(_) => format!("/messages/{id}"),
+        };
+        self.call("PATCH", &path, Some(&json!({ "body": body })))?;
+        Ok(())
+    }
+
+    pub fn pin(&self, id: i64, on: bool) -> Res<()> {
+        self.call(if on { "PUT" } else { "DELETE" }, &format!("/messages/{id}/pin"), None)?;
+        Ok(())
+    }
+
+    pub fn pins(&self, channel: &str) -> Res<MessagesPage> {
+        self.get(&format!("/channels/{}/pins", enc(channel)))
+    }
+
+    pub fn commands(&self, channel: &str) -> Res<Vec<Command>> {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(default)]
+        struct D {
+            commands: Vec<Command>,
+        }
+        Ok(self.get::<D>(&format!("/channels/{}/commands", enc(channel)))?.commands)
+    }
+
+    pub fn run_command(&self, channel: &str, bot: &str, name: &str, args: &serde_json::Map<String, Value>) -> Res<()> {
+        self.call("POST", &format!("/channels/{}/commands", enc(channel)), Some(&json!({ "bot": bot, "name": name, "args": args })))?;
+        Ok(())
+    }
+
+    pub fn posts(&self, forum: &str, sort: &str, tag: Option<&str>, q: &str) -> Res<ForumPage> {
+        let mut path = format!("/channels/{}/posts?sort={}", enc(forum), enc(sort));
+        if let Some(t) = tag {
+            path += &format!("&tag={}", enc(t));
+        }
+        if !q.trim().is_empty() {
+            path += &format!("&q={}", enc(q.trim()));
+        }
+        self.get(&path)
+    }
+
+    pub fn profile(&self, uuid: &str) -> Res<Profile> {
+        self.get(&format!("/users/{}", enc(uuid)))
     }
 
     pub fn typing(&self, t: &Target) {

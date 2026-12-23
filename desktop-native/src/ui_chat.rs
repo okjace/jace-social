@@ -72,6 +72,7 @@ fn sig(m: &Message, header: bool, divider: bool, revealed: bool, generation: u64
     let mut h = std::collections::hash_map::DefaultHasher::new();
     m.body.hash(&mut h);
     m.edited_at.hash(&mut h);
+    m.pinned_at.is_some().hash(&mut h);
     header.hash(&mut h);
     divider.hash(&mut h);
     revealed.hash(&mut h);
@@ -95,7 +96,7 @@ fn local(iso: &str) -> Option<chrono::DateTime<chrono::Local>> {
     chrono::DateTime::parse_from_rfc3339(iso).ok().map(|d| d.with_timezone(&chrono::Local))
 }
 
-fn time_label(iso: &str, h24: bool) -> String {
+pub fn time_label(iso: &str, h24: bool) -> String {
     let Some(d) = local(iso) else { return String::new() };
     let t = if h24 { d.format("%H:%M").to_string() } else { d.format("%-I:%M %p").to_string() };
     let today = chrono::Local::now().date_naive();
@@ -448,6 +449,13 @@ impl App {
         let mut actions: Vec<RowAction> = vec![];
         let me = self.me.as_ref().map(|m| m.uuid.clone()).unwrap_or_default();
         let can_react = true;
+        let can_pin = self.can_pin(t);
+        let can_manage = matches!(t, Target::Channel(_)) && self.chats[&key].perms.is_some_and(|p| crate::models::perm::has(p, crate::models::perm::MANAGE_MESSAGES));
+        let highlight = self.chats[&key].highlight.filter(|(_, at)| at.elapsed().as_secs_f32() < 2.0).map(|(id, at)| (id, at.elapsed().as_secs_f32()));
+        if highlight.is_some() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        let tools = Tools { me: &me, can_react, can_pin, can_manage, highlight };
         let out = scroll.show_viewport(ui, |ui, vp| {
             ui.set_min_height(total);
             ui.set_min_width(width);
@@ -476,7 +484,7 @@ impl App {
                 if y + h >= vp.min.y - 200.0 && y <= vp.max.y + 200.0 {
                     if let Some(l) = chat.layouts.get(&m.id) {
                         let rect = Rect::from_min_size(origin + vec2(0.0, y), vec2(width, h));
-                        paint_row(ui, &theme, &mut self.images, l, m, rect, &me, can_react, &mut actions);
+                        paint_row(ui, &theme, &mut self.images, l, m, rect, &tools, &mut actions);
                     }
                 }
                 y += h;
@@ -505,7 +513,14 @@ impl App {
             }
             RowAction::React(id, e) => self.react(t, id, &e),
             RowAction::Copy(text) => ctx.copy_text(text),
-            RowAction::Delete(id) => self.delete_message(t, id),
+            RowAction::Delete(id) => {
+                let t2 = t.clone();
+                if ctx.input(|i| i.modifiers.shift) {
+                    self.delete_message(&t2, id);
+                } else {
+                    self.ask("Delete this message?", "It's deleted for everyone. (Hold Shift to skip this question.)", "Delete", move |app| app.delete_message(&t2, id));
+                }
+            }
             RowAction::Link(url) => crate::desktop::open_url(&url),
             RowAction::Image(url) => self.lightbox = Some(url),
             RowAction::Reveal(id) => {
@@ -513,24 +528,10 @@ impl App {
                     c.revealed.insert(id);
                 }
             }
-            RowAction::Person(uuid) => {
-                if self.friends.friends.iter().any(|f| f.uuid == uuid) {
-                    self.view = crate::app::View::Home;
-                    self.open_chat(Target::Direct(uuid));
-                }
-            }
-            RowAction::JumpTo(id) => {
-                let Some(c) = self.chats.get_mut(&key) else { return };
-                let mut y: f32 = 56.0;
-                for m in &c.messages {
-                    if m.id == id {
-                        c.pending_offset = Some((y - 80.0).max(0.0));
-                        return;
-                    }
-                    y += c.layouts.get(&m.id).map(|l| l.height).unwrap_or(0.0);
-                }
-                self.toast("That message is further back - scroll up to find it");
-            }
+            RowAction::Person(uuid) => self.open_profile(&uuid),
+            RowAction::JumpTo(id) => self.jump_to(t, id),
+            RowAction::Edit(id) => self.start_edit(t, id),
+            RowAction::Pin(id) => self.toggle_pin(t, id),
         }
     }
 
@@ -538,7 +539,7 @@ impl App {
         let c = &self.chats[key];
         let lines = c.draft.lines().count().clamp(1, 8) as f32;
         let mut h = 24.0 + lines * (self.theme.font_size * 1.3) + 22.0;
-        if c.reply_to.is_some() {
+        if c.reply_to.is_some() || c.editing.is_some() {
             h += 30.0;
         }
         if !c.files.is_empty() {
@@ -568,6 +569,8 @@ impl App {
             Target::Channel(c) => {
                 if let Some(g) = self.groups.iter().find(|g| g.id == *c) {
                     format!("Message {}", g.name)
+                } else if self.posts.contains_key(c) {
+                    "Reply to the post".to_string()
                 } else {
                     let name = self.details.values().flat_map(|d| d.channels.iter()).find(|ch| ch.id == *c).map(|ch| ch.name.clone()).unwrap_or_default();
                     format!("Message #{name}")
@@ -580,6 +583,28 @@ impl App {
             c.messages.iter().find(|m| m.id == id).map(|m| m.sender.as_deref().map(|s| self.display_name(s)).unwrap_or_default())
         });
         let send_on_enter = self.me.as_ref().and_then(|m| m.settings.send_on_enter).unwrap_or(true);
+        // slash commands: suggestions while the draft is "/name…" with no space yet
+        let channel = match t {
+            Target::Channel(c) => Some(c.clone()),
+            _ => None,
+        };
+        let draft = self.chats[&key].draft.clone();
+        let slash = channel.is_some() && draft.starts_with('/') && !draft.contains(char::is_whitespace);
+        if slash {
+            if let Some(c) = &channel {
+                self.want_commands(c);
+            }
+        }
+        let suggestions: Vec<Command> = if slash {
+            let q = draft[1..].to_lowercase();
+            channel.as_ref().and_then(|c| self.commands.get(c)).map(|v| v.iter().filter(|c| c.name.to_lowercase().starts_with(&q)).take(8).cloned().collect()).unwrap_or_default()
+        } else {
+            vec![]
+        };
+        let last_own = self.last_own(&key);
+        let mut edit_last = false;
+        let mut cancel_edit = false;
+        let mut pick_cmd: Option<String> = None;
         let mut do_send = false;
         let mut pick = false;
         let mut paste = false;
@@ -587,7 +612,14 @@ impl App {
         let mut typed = false;
         ui.scope_builder(egui::UiBuilder::new().max_rect(box_rect.shrink2(vec2(10.0, 8.0))), |ui| {
             let chat = self.chats.get_mut(&key).unwrap();
-            if let Some(name) = reply_name {
+            if chat.editing.is_some() {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("✏ Editing your message - Enter saves, Esc cancels").color(theme.accent).size(theme.font_size * 0.85));
+                    if ui.small_button("✕").on_hover_text("Cancel editing").clicked() {
+                        cancel_edit = true;
+                    }
+                });
+            } else if let Some(name) = reply_name {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(format!("Replying to {name}")).color(theme.muted).size(theme.font_size * 0.85));
                     if ui.small_button("✕").on_hover_text("Cancel reply").clicked() {
@@ -629,11 +661,30 @@ impl App {
                 }
                 let id = composer_id(&key);
                 let focused = ui.memory(|m| m.has_focus(id));
-                if focused && send_on_enter {
+                if focused && !suggestions.is_empty() {
+                    let n = suggestions.len();
+                    ui.input_mut(|i| {
+                        if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+                            chat.cmd_sel = (chat.cmd_sel + 1) % n;
+                        }
+                        if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+                            chat.cmd_sel = (chat.cmd_sel + n - 1) % n;
+                        }
+                        if i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
+                            pick_cmd = Some(suggestions[chat.cmd_sel.min(n - 1)].name.clone());
+                        }
+                    });
+                } else {
+                    chat.cmd_sel = 0;
+                }
+                if focused && send_on_enter && pick_cmd.is_none() {
                     let enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
                     if enter {
                         do_send = true;
                     }
+                }
+                if focused && chat.draft.is_empty() && chat.editing.is_none() && last_own.is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)) {
+                    edit_last = true;
                 }
                 if focused {
                     paste = ui.input(|i| {
@@ -653,17 +704,66 @@ impl App {
                 if r.changed() && !chat.draft.trim().is_empty() {
                     typed = true;
                 }
-                // Escape cancels a reply
+                // Escape cancels a reply or an edit
                 if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     chat.reply_to = None;
+                    if chat.editing.is_some() {
+                        cancel_edit = true;
+                    }
                 }
-                let label = if chat.sending { "…" } else { "Send" };
+                let label = if chat.sending { "…" } else if chat.editing.is_some() { "Save" } else { "Send" };
                 let send_btn = egui::Button::new(crate::fonts::bold(label).color(theme.on_accent)).fill(theme.accent).corner_radius(10.0).min_size(vec2(58.0, 32.0));
                 if ui.add_enabled(can_send && !chat.sending, send_btn).clicked() {
                     do_send = true;
                 }
             });
         });
+        // the slash command list, above the message box
+        if !suggestions.is_empty() {
+            let sel = self.chats[&key].cmd_sel.min(suggestions.len() - 1);
+            let h = suggestions.len() as f32 * 44.0 + 12.0;
+            let area = Rect::from_min_size(pos2(box_rect.min.x, box_rect.min.y - h - 6.0), vec2(box_rect.width().min(520.0), h));
+            egui::Area::new(egui::Id::new(("slash", &key))).order(egui::Order::Foreground).fixed_pos(area.min).show(ui.ctx(), |ui| {
+                egui::Frame::new().fill(theme.panel2).corner_radius(12.0).stroke(Stroke::new(1.0, theme.glass_line())).inner_margin(6.0).show(ui, |ui| {
+                    ui.set_width(area.width() - 12.0);
+                    for (i, c) in suggestions.iter().enumerate() {
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click());
+                        if i == sel || resp.hovered() {
+                            ui.painter().rect_filled(r, 8.0, alpha(theme.text, 0.08));
+                        }
+                        let ar = Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(28.0, 28.0));
+                        crate::ui::avatar_raw(ui, &mut self.images, &theme, ar, &c.bot_name, c.avatar_url.as_deref(), &c.bot, None);
+                        let opts: String = c.options.iter().map(|o| if o.required == Some(true) { format!(" <{}>", o.name) } else { format!(" [{}]", o.name) }).collect();
+                        ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 13.0), Align2::LEFT_CENTER, format!("/{}{}", c.name, opts), FontId::proportional(theme.font_size * 0.95), theme.text);
+                        ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 30.0), Align2::LEFT_CENTER, short(&format!("{} - {}", c.bot_name, c.description), 70), FontId::proportional(theme.font_size * 0.75), theme.muted);
+                        if resp.clicked() {
+                            pick_cmd = Some(c.name.clone());
+                        }
+                    }
+                });
+            });
+        }
+        if let Some(name) = pick_cmd {
+            if let Some(c) = self.chats.get_mut(&key) {
+                c.draft = format!("/{name} ");
+                c.cmd_sel = 0;
+            }
+            let id = composer_id(&key);
+            ui.ctx().memory_mut(|m| m.request_focus(id));
+            if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), id) {
+                let n = self.chats[&key].draft.chars().count();
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(n))));
+                st.store(ui.ctx(), id);
+            }
+        }
+        if cancel_edit {
+            self.cancel_edit(&key);
+        }
+        if edit_last {
+            if let Some(id) = last_own {
+                self.start_edit(t, id);
+            }
+        }
         if let Some(i) = remove_file {
             if let Some(c) = self.chats.get_mut(&key) {
                 c.files.remove(i);
@@ -705,7 +805,18 @@ pub fn fit_in(size: Vec2, r: Rect) -> Rect {
     Rect::from_center_size(r.center(), size * s)
 }
 
+pub struct Tools<'a> {
+    me: &'a str,
+    can_react: bool,
+    can_pin: bool,
+    can_manage: bool,
+    /// a message jumped to, and how long ago (it fades)
+    highlight: Option<(i64, f32)>,
+}
+
 pub enum RowAction {
+    Edit(i64),
+    Pin(i64),
     Reply(i64),
     React(i64, String),
     Copy(String),
@@ -725,10 +836,10 @@ fn paint_row(
     l: &RowLayout,
     m: &Message,
     rect: Rect,
-    me: &str,
-    can_react: bool,
+    tools: &Tools,
     actions: &mut Vec<RowAction>,
 ) {
+    let (me, can_react) = (tools.me, tools.can_react);
     let o = rect.min.to_vec2();
     let row_rect = Rect::from_min_max(pos2(rect.min.x, rect.min.y + l.top - 2.0), rect.max);
     let id = ui.id().with(("msg", m.id));
@@ -749,6 +860,14 @@ fn paint_row(
         p.rect_filled(Rect::from_min_size(row_rect.min, vec2(2.0, row_rect.height())), 0.0, t.yellow);
     } else if hovered {
         p.rect_filled(row_rect, 0.0, alpha(t.text, 0.035));
+    }
+    if let Some((hid, age)) = tools.highlight {
+        if hid == m.id {
+            p.rect_filled(row_rect, 0.0, alpha(t.accent, 0.25 * (1.0 - age / 2.0).max(0.0)));
+        }
+    }
+    if m.pinned_at.is_some() {
+        p.text(pos2(rect.max.x - RIGHT_PAD + 2.0, rect.min.y + l.top + 10.0), Align2::LEFT_CENTER, "📌", FontId::proportional(11.0), t.muted);
     }
     // avatar on the first message of a group
     if l.name.is_some() {
@@ -875,10 +994,19 @@ fn paint_row(
     if hovered && !l.system {
         let mut x = rect.max.x - RIGHT_PAD - 6.0;
         let y = rect.min.y + l.top - 14.0;
-        let mut tools: Vec<(&str, &str)> = vec![("↩", "Reply"), ("☺", "React"), ("⧉", "Copy text")];
-        if m.sender.as_deref() == Some(me) {
-            tools.push(("🗑", "Delete"));
+        let mine = m.sender.as_deref() == Some(me);
+        let mut list: Vec<(&str, &str)> = vec![("↩", "Reply"), ("☺", "React")];
+        if mine && m.persona.is_none() {
+            list.push(("✏", "Edit"));
         }
+        if tools.can_pin {
+            list.push(("📌", if m.pinned_at.is_some() { "Unpin" } else { "Pin" }));
+        }
+        list.push(("⧉", "Copy text"));
+        if mine || tools.can_manage {
+            list.push(("🗑", "Delete"));
+        }
+        let tools = list;
         let w = tools.len() as f32 * 30.0 + 8.0;
         let bar = Rect::from_min_size(pos2(x - w, y.max(rect.min.y)), vec2(w, 30.0));
         let layer = egui::LayerId::new(egui::Order::Foreground, id.with("tools"));
@@ -897,6 +1025,8 @@ fn paint_row(
                     "Reply" => actions.push(RowAction::Reply(m.id)),
                     "Copy text" => actions.push(RowAction::Copy(m.body.clone())),
                     "Delete" => actions.push(RowAction::Delete(m.id)),
+                    "Edit" => actions.push(RowAction::Edit(m.id)),
+                    "Pin" | "Unpin" => actions.push(RowAction::Pin(m.id)),
                     _ => {}
                 }
             }

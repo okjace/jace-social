@@ -1,7 +1,9 @@
 //! Test builds against the mock API (JACE_API_BASE + JACE_SHOTS=<folder>): walk through the main
 //! screens and save a screenshot of each, then quit. Used locally and in CI to check the screens.
-//! Optional JACE_SHOTS_SCRIPT: "dm:<uuid>,server:<id>,ch:<channel>,settings,signin" (default: the
-//! mock API's fixtures).
+//! Optional JACE_SHOTS_SCRIPT: comma-separated steps (default: the mock API's fixtures):
+//! home, dm:<uuid>, ch:<channel>[@<server>], forum:<channel>@<server>, post:<post>@<forum>@<server>, profile:<uuid>,
+//! pins:<channel>, newserver, serversettings:<server>, editprofile, layout:<name>@<server>,
+//! settings, signin.
 
 use crate::app::{App, Phase};
 use crate::models::Target;
@@ -22,13 +24,28 @@ impl Shots {
         let dir = std::path::PathBuf::from(std::env::var_os("JACE_SHOTS")?);
         let _ = std::fs::create_dir_all(&dir);
         let script = std::env::var("JACE_SHOTS_SCRIPT").unwrap_or_else(|_| {
-            format!(
-                "home,dm:{},ch:{}@{},ch:{},settings,signin",
-                "b".repeat(32),
-                "44444444-4444-4444-4444-444444444444",
-                "22222222-2222-2222-2222-222222222222",
-                "33333333-3333-3333-3333-333333333333"
-            )
+            let (b, sid, general, group) = ("b".repeat(32), "22222222-2222-2222-2222-222222222222", "44444444-4444-4444-4444-444444444444", "33333333-3333-3333-3333-333333333333");
+            // the forum is in desktop-native/test/mock_more.py's fixtures
+            let (forum, post) = ("77777777-7777-7777-7777-777777777777", "88888888-8888-8888-8888-888888888888");
+            [
+                "home".to_string(),
+                format!("dm:{b}"),
+                format!("ch:{general}@{sid}"),
+                format!("ch:{group}"),
+                format!("profile:{b}"),
+                format!("pins:{general}"),
+                format!("forum:{forum}@{sid}"),
+                format!("post:{post}@{forum}@{sid}"),
+                "editprofile".into(),
+                "newserver".into(),
+                format!("serversettings:{sid}"),
+                "settings".into(),
+                format!("layout:mirror@{sid}"),
+                format!("layout:dock@{sid}"),
+                format!("layout:top@{sid}"),
+                "signin".into(),
+            ]
+            .join(",")
         });
         Some(Shots { dir, steps: script.split(',').map(str::to_string).collect(), i: 0, since: Instant::now(), waiting: None })
     }
@@ -52,6 +69,9 @@ impl App {
             if age < Duration::from_millis(50) {
                 // set the screen up
                 self.settings_open = false;
+                self.profile = None;
+                self.pins = None;
+                self.modal = None;
                 if let Some(u) = step.strip_prefix("dm:") {
                     self.view = crate::app::View::Home;
                     self.open_chat(Target::Direct(u.to_string()));
@@ -60,13 +80,41 @@ impl App {
                 } else if step == "home" {
                     self.view = crate::app::View::Home;
                     self.open = None;
+                } else if let Some(rest) = step.strip_prefix("forum:") {
+                    let (f, sid) = rest.split_once('@').unwrap_or((rest, ""));
+                    self.open_server(sid);
+                    self.open_forum(f);
+                } else if let Some(rest) = step.strip_prefix("post:") {
+                    // post:<post>@<forum>@<server>
+                    let mut it = rest.split('@');
+                    let (p, f, sid) = (it.next().unwrap_or(""), it.next().unwrap_or(""), it.next().unwrap_or(""));
+                    self.open_server(sid);
+                    let title = self.forums.get(f).and_then(|x| x.page.as_ref()).and_then(|pg| pg.posts.iter().find(|x| x.id == p)).map(|x| x.title.clone()).unwrap_or_default();
+                    self.open_post(f, p, &title);
+                } else if let Some(u) = step.strip_prefix("profile:") {
+                    self.open_profile(u);
+                } else if let Some(c) = step.strip_prefix("pins:") {
+                    self.show_pins(c);
+                } else if step == "newserver" {
+                    self.modal = Some(crate::ui_more::Modal::NewServer { join: false, name: String::new(), code: String::new(), preview: None, busy: false });
+                } else if let Some(sid) = step.strip_prefix("serversettings:") {
+                    self.server_settings(sid, crate::ui_more::ServerTab::Roles);
+                } else if step == "editprofile" {
+                    self.edit_profile();
+                } else if let Some(rest) = step.strip_prefix("layout:") {
+                    let (l, sid) = rest.split_once('@').unwrap_or((rest, ""));
+                    self.theme.layout = l.to_string();
+                    if !sid.is_empty() {
+                        self.open_server(sid);
+                    }
                 } else if step == "settings" {
                     self.settings_open = true;
                 } else if step == "signin" {
                     self.phase = Phase::SignedOut;
                 }
             } else if age > Duration::from_millis(1800) {
-                let name = format!("{}-{}", s.i + 1, step.split([':', '@']).next().unwrap_or("x"));
+                let label = if let Some(l) = step.strip_prefix("layout:") { format!("layout-{}", l.split('@').next().unwrap_or("")) } else { step.split([':', '@']).next().unwrap_or("x").to_string() };
+                let name = format!("{}-{}", s.i + 1, label);
                 let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let (d, path, c) = (done.clone(), s.dir.join(format!("{name}.png")), ctx.clone());
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
