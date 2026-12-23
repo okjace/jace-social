@@ -121,6 +121,7 @@ public final class JaceFriends {
 			return;
 		}
 		Roles.apply(sp, player, true);
+		Bridge.joined(player);
 	}
 
 	/** "Stop hosting" was clicked (the world stays open for you; until Start hosting, nobody else gets in). */
@@ -182,6 +183,7 @@ public final class JaceFriends {
 			lastScreen = current;
 		}
 		Calls.tick();
+		Bridge.tick();
 		if (openKey != null) {
 			while (openKey.consumeClick()) {
 				if (Compat.currentScreen() == null) open(null);

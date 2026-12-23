@@ -36,6 +36,16 @@ public class HostScreen extends Screen {
 			if (!Social.signedIn()) JaceFriends.startLive(Social.signIn());
 			return Social.friends();
 		}).whenComplete((d, err) -> Minecraft.getInstance().execute(() -> {
+			// the servers you can manage, for the Chat bridge button
+			Social.async(Social::servers).whenComplete((sv, e2) -> Minecraft.getInstance().execute(() -> {
+				if (sv == null) return;
+				bridgeServers.clear();
+				for (JsonElement s : sv.getAsJsonArray("servers")) {
+					String role = Social.str(s.getAsJsonObject(), "role");
+					if (role.equals("owner") || role.equals("admin")) bridgeServers.add(s.getAsJsonObject());
+				}
+				rebuildWidgets();
+			}));
 			if (err != null) {
 				status = FriendsScreen.cause(err);
 			} else {
@@ -48,8 +58,11 @@ public class HostScreen extends Screen {
 	}
 
 	private int perPage() {
-		return Math.max(1, (height - 64 - 64) / ROW);
+		return Math.max(1, (height - 64 - 88) / ROW);
 	}
+
+	/** Servers you can manage: the Chat bridge button picks one of them (Bridge.java). */
+	private final List<JsonObject> bridgeServers = new ArrayList<>();
 
 	@Override
 	protected void init() {
@@ -67,6 +80,22 @@ public class HostScreen extends Screen {
 		}
 
 		int by = height - 28;
+		// the Minecraft Chat Bridge app: this world's chat <-> a channel of one of your servers
+		addRenderableWidget(Button.builder(Component.literal(Bridge.serverId == null ? "Chat bridge: Off" : "Chat bridge: " + Bridge.serverName), b -> {
+			int at = -1;
+			for (int i = 0; i < bridgeServers.size(); i++) if (Social.str(bridgeServers.get(i), "id").equals(Bridge.serverId)) at = i;
+			if (at + 1 < bridgeServers.size()) {
+				JsonObject next = bridgeServers.get(at + 1);
+				Bridge.serverName = Social.str(next, "name");
+				Bridge.serverId = Social.str(next, "id");
+				status = "Chat in this world goes to " + Bridge.serverName + "'s bridge channel and back (add the Minecraft Chat Bridge app there)";
+			} else {
+				Bridge.serverId = null;
+				Bridge.serverName = null;
+				status = "";
+			}
+			rebuildWidgets();
+		}).bounds(cx - 154, by - 48, 308, 20).build()).active = !bridgeServers.isEmpty() || Bridge.serverId != null;
 		// permission menus (they explain what to install if LuckPerms / WorldEdit are missing)
 		addRenderableWidget(Button.builder(Component.literal(Perms.luckPerms() ? "LuckPerms…" : "Permissions…"), b -> Compat.setScreen(new LuckPermsScreen(this)))
 				.bounds(cx - 154, by - 24, 100, 20).build());

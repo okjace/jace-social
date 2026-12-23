@@ -1,5 +1,8 @@
 # Jace Social mod changelog
 
+## 1.5.7
+- **Minecraft Chat Bridge:** in Host world, **Chat bridge** picks one of your Jace Social servers (one you own or manage). While you host, chat in your world goes to that server's bridge channel - under each player's name and Minecraft head - with joins and leaves, and what people say in the channel shows up in the game as `[#channel] name: message`. Add the Minecraft Chat Bridge app to the server first (🧭 Discover → Apps) and pick its channel (Server settings → Apps).
+
 ## 1.5.6
 - Jace Social moved to **social.jace.company**: the mod talks to the new address (the old one keeps working for older versions).
 
