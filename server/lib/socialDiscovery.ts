@@ -12,6 +12,7 @@ import { assertCanPost } from "./moderation";
 import { checkName, checkText } from "./automod";
 import { cleanId, postMessage, requireRole, type Channel } from "./chat";
 import { createDefaultRole } from "./perms";
+import { DEFAULT_EVERYONE, P } from "./permbits";
 import { JACE_BOT, ensureJaceBot } from "./bots";
 import { APPS } from "./apps";
 
@@ -49,6 +50,7 @@ export async function ensureOfficialServer(): Promise<string | null> {
       officialChecked = true;
       await db().from("servers").update({ discovery: "listed", verified: true, featured: true }).eq("id", found.id);
       await db().from("servers").update({ icon_url: OFFICIAL_ICON() }).eq("id", found.id).is("icon_url", null);   // (a picture its admins set stays)
+      await setupOfficialServer(found.id).catch((e) => console.error("official server setup", e));
     }
     return found.id;
   }
@@ -83,7 +85,76 @@ export async function ensureOfficialServer(): Promise<string | null> {
     await postMessage(general, [bot.uuid], bot, "Welcome to the official Jace Social server! 👋 Say hi, ask for help in #help, and share your builds, themes and bots in #showcase.");
   }
   if (news) await postMessage(news, [bot.uuid], bot, "📣 News about Jace Social will be posted here.");
+  await setupOfficialServer(s.id).catch((e) => console.error("official server setup", e));
   return s.id;
+}
+
+/**
+ * The official server's roles and permissions, and its owner: the Jace bot's owner (@okjace) owns it with
+ * the 👑 Owner role, the bot stays as 🤖 Bot. Runs whenever the server is checked; only adds what's missing
+ * (roles by name, channel permissions, tags), so changes made in Server settings stay.
+ */
+async function setupOfficialServer(serverId: string) {
+  const bot = await ensureJaceBot();
+  const owner = bot.bot_owner;
+  // the owner: the person who owns the Jace bot
+  if (owner) {
+    await db().from("servers").update({ owner }).eq("id", serverId).neq("owner", owner);
+    await db().from("server_members").upsert({ server_id: serverId, uuid: owner, role: "owner", onboarded: true });
+    await db().from("server_members").update({ role: "admin" }).eq("server_id", serverId).eq("uuid", bot.uuid);
+  }
+  // roles (most important first); interest roles come from the onboarding question
+  const MOD = P.MANAGE_MESSAGES | P.KICK | P.TIMEOUT | P.MANAGE_NICKS | P.MENTION_EVERYONE;
+  const want = [
+    { name: "Owner", color: "#f0b44a", icon: "👑", hoist: true, permissions: P.ADMIN, position: 100 },
+    { name: "Jace Staff", color: "#3ddc84", icon: "🛡️", hoist: true, permissions: MOD | P.BAN | P.MANAGE_CHANNELS | P.MANAGE_ROLES | P.MANAGE_BOTS, position: 90 },
+    { name: "Moderator", color: "#4f8fd6", icon: "🔨", hoist: true, permissions: MOD, position: 80 },
+    { name: "Helper", color: "#b07cf0", icon: "💡", hoist: true, permissions: 0, position: 70 },
+    { name: "Bot", color: "#8b919c", icon: "🤖", hoist: true, permissions: P.MANAGE_MESSAGES | P.MENTION_EVERYONE, position: 60 },
+    { name: "Builder", color: "#5c9e31", icon: "🧱", hoist: false, permissions: 0, position: 12 },
+    { name: "Theme maker", color: "#ef7fb4", icon: "🎨", hoist: false, permissions: 0, position: 11 },
+    { name: "Bot maker", color: "#3cc8d8", icon: "🧩", hoist: false, permissions: 0, position: 10 },
+  ];
+  const { data: have } = await db().from("server_roles").select("id, name, is_default").eq("server_id", serverId);
+  const ids: Record<string, string> = {};
+  for (const r of have ?? []) ids[r.is_default ? "@everyone" : r.name] = r.id;
+  if (!ids["@everyone"]) {
+    const { data } = await db().from("server_roles").insert({ server_id: serverId, name: "@everyone", position: 0, permissions: DEFAULT_EVERYONE, is_default: true }).select("id").single();
+    if (data) ids["@everyone"] = data.id;
+  }
+  for (const r of want) {
+    if (ids[r.name]) continue;
+    const { data } = await db().from("server_roles").insert({ server_id: serverId, ...r, mentionable: false }).select("id").single();
+    if (data) ids[r.name] = data.id;
+  }
+  // who has which role
+  const give = (uuid: string, role: string) => ids[role]
+    ? db().from("server_member_roles").upsert({ server_id: serverId, uuid, role_id: ids[role] }).then(() => {}, () => {}) : Promise.resolve();
+  if (owner) await give(owner, "Owner");
+  await give(bot.uuid, "Bot");
+  // channels: read-only news and info (staff post), forum tags, a slowmode on the showcase
+  const { data: chans } = await db().from("channels").select("id, name, kind, available_tags, slowmode").eq("server_id", serverId);
+  const ch = (n: string) => (chans ?? []).find((c) => c.name === n);
+  const readOnly = [ch("announcements"), ch("rules-and-info")].filter(Boolean) as { id: string }[];
+  for (const c of readOnly) {
+    await db().from("channel_overrides").upsert({ channel_id: c.id, target_type: "role", target_id: ids["@everyone"], allow: 0, deny: P.SEND }, { onConflict: "channel_id,target_type,target_id", ignoreDuplicates: true });
+    if (ids["Jace Staff"]) await db().from("channel_overrides").upsert({ channel_id: c.id, target_type: "role", target_id: ids["Jace Staff"], allow: P.SEND, deny: 0 }, { onConflict: "channel_id,target_type,target_id", ignoreDuplicates: true });
+  }
+  const tag = (name: string, emoji: string) => ({ id: name.toLowerCase().replace(/\W+/g, "-"), name, emoji });
+  const help = ch("help"), ideas = ch("ideas"), showcase = ch("showcase");
+  if (help && !(help.available_tags ?? []).length) await db().from("channels").update({ available_tags: [tag("Question", "❓"), tag("Bug", "🐛"), tag("Desktop app", "🖥️"), tag("Phone app", "📱"), tag("Minecraft", "⛏️"), tag("Solved", "✅")] }).eq("id", help.id);
+  if (ideas && !(ideas.available_tags ?? []).length) await db().from("channels").update({ available_tags: [tag("Idea", "💡"), tag("Themes", "🎨"), tag("Bots", "🤖"), tag("Minecraft", "⛏️"), tag("Planned", "📌"), tag("Done", "✅")] }).eq("id", ideas.id);
+  if (showcase && !showcase.slowmode) await db().from("channels").update({ slowmode: 30 }).eq("id", showcase.id);
+  // an onboarding question that hands out the interest roles (only if there's none yet)
+  const { data: s } = await db().from("servers").select("onboarding").eq("id", serverId).single();
+  if (!((s?.onboarding ?? []) as unknown[]).length && ids["Builder"]) {
+    await db().from("servers").update({ onboarding: [{ question: "What brings you to Jace Social?", multiple: true, options: [
+      { label: "Building in Minecraft", emoji: "🧱", role_ids: [ids["Builder"]] },
+      { label: "Making themes", emoji: "🎨", role_ids: [ids["Theme maker"]] },
+      { label: "Making bots", emoji: "🧩", role_ids: [ids["Bot maker"]] },
+      { label: "Just hanging out", emoji: "💬", role_ids: [] },
+    ] }] }).eq("id", serverId);
+  }
 }
 
 // --- listing ------------------------------------------------------------------------------------------
