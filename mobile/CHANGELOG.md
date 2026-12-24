@@ -1,5 +1,13 @@
 # Jace Social phone app changelog
 
+## 2.2.0
+- **iPhone gets a new look** that matches the website's glass + glow: soft green, purple and blue glows drift behind every screen, following your accent colour (they stay still with Reduce Motion), and content sits on frosted panels.
+- **Liquid Glass on iOS 26**: the floating message box (its send button morphs in), call and voice controls, server cards, the call and voice bars, pop-up notices and the sign-in card use Apple's Liquid Glass. iOS 16 to 25 get frosted glass instead.
+- **Servers** are a grid of glass cards; **a server** opens with its banner, icon and how many members are online.
+- **Chats** has an "Online now" row of friends; **You** shows a profile card.
+- **Sign-in** is a glass card with the logo and uses Apple's own sign-in sheet.
+- Under the hood, Jace Social for iPhone is now a Swift package, so the Jace app for iPhone can include Jace Social too. Updating keeps you signed in.
+
 ## 2.1.0
 - Jace Social moved to **social.jace.company**: the apps use the new address, and invite links on it open in the app (old links still work).
 - **Poly+** (iPhone and Android): your Poly+ chats and friends (Polyfrost's, the ones in OneClient and Jace OneClient), at the top of Chats. Read and answer chats, message a Poly+ friend, accept or decline friend requests. Link Poly+ once in the Jace Social desktop app first: Jace Social never takes your Microsoft or Minecraft sign-in onto its server, so your computer does that part.
