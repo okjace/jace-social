@@ -1,6 +1,6 @@
 [package]
 name = "jace-social"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Jace Social for the desktop: native, GPU-drawn, no web view"
 license-file = "../LICENSE"
@@ -61,6 +61,15 @@ tray-icon = { version = "0.29.0", default-features = false }
 xcap = "0.11"
 # Opus built from source (Linux loads the system's libopus instead)
 opus = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+# registering jacesocial:// links, and the "animate controls" accessibility setting
+windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# jacesocial:// links arrive as Apple Events; Reduce motion
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

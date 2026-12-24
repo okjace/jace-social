@@ -62,6 +62,9 @@ impl App {
         }
         if s.waiting.is_none() && self.phase != Phase::Starting {
             if s.i >= s.steps.len() {
+                if let Some(s) = crate::motion::frame_stats() {
+                    eprintln!("{s}");
+                }
                 std::process::exit(0);
             }
             let step = s.steps[s.i].clone();
@@ -107,6 +110,8 @@ impl App {
                     if !sid.is_empty() {
                         self.open_server(sid);
                     }
+                } else if step == "wait" {
+                    // leave the screen as it is (an invite link given at start, say)
                 } else if step == "settings" {
                     self.settings_open = true;
                 } else if step == "signin" {

@@ -19,6 +19,10 @@ pub struct Prefs {
     /// Calls: the microphone and speakers to use (empty: the computer's default).
     pub mic: String,
     pub speakers: String,
+    /// Animations: "" (follow your account and the computer), "on" or "off".
+    pub motion: String,
+    /// Where the app was when it last registered jacesocial:// links (registered again if it moves).
+    pub links_for: String,
 }
 
 impl Default for Prefs {
@@ -31,6 +35,8 @@ impl Default for Prefs {
             check_updates: true,
             mic: String::new(),
             speakers: String::new(),
+            motion: String::new(),
+            links_for: String::new(),
         }
     }
 }

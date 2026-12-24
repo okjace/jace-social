@@ -439,7 +439,18 @@ impl App {
                 chat.prepend_height = None;
             }
         }
-        let mut scroll = egui::ScrollArea::vertical().id_salt(("chat", &key)).auto_shrink(false).stick_to_bottom(true).animated(false);
+        let motion = crate::motion::on(ui.ctx());
+        let mut scroll = egui::ScrollArea::vertical().id_salt(("chat", &key)).auto_shrink(false).stick_to_bottom(true).animated(motion);
+        // after sending: glide down to it (unless it's far: then jump)
+        let mut glide_to_bottom = false;
+        if std::mem::take(&mut chat.smooth_bottom) {
+            let bottom = (total - ui.available_height()).max(0.0);
+            if motion && bottom - chat.last_offset < ui.available_height() * 3.0 {
+                glide_to_bottom = true;
+            } else {
+                chat.pending_offset = Some(f32::MAX);
+            }
+        }
         if let Some(o) = chat.pending_offset.take() {
             // f32::MAX means "the bottom"
             let bottom = (total - ui.available_height()).max(0.0);
@@ -477,6 +488,9 @@ impl App {
             if vp.min.y < top_pad {
                 ui.painter().text(origin + vec2(GUTTER, 28.0), Align2::LEFT_CENTER, top_text, FontId::proportional(theme.font_size * 0.9), theme.muted);
             }
+            if glide_to_bottom {
+                ui.scroll_to_rect(Rect::from_min_size(origin + vec2(0.0, total - 1.0), vec2(1.0, 1.0)), Some(egui::Align::BOTTOM));
+            }
             let mut y = top_pad;
             let chat = self.chats.get(&key).unwrap();
             for (i, m) in msgs.iter().enumerate() {
@@ -484,7 +498,17 @@ impl App {
                 if y + h >= vp.min.y - 200.0 && y <= vp.max.y + 200.0 {
                     if let Some(l) = chat.layouts.get(&m.id) {
                         let rect = Rect::from_min_size(origin + vec2(0.0, y), vec2(width, h));
-                        paint_row(ui, &theme, &mut self.images, l, m, rect, &tools, &mut actions);
+                        // a message that just came slides up 10 px and fades in
+                        let p = chat.arrived.get(&m.id).map_or(1.0, |at| crate::motion::since(ui.ctx(), *at, crate::motion::NORMAL));
+                        if p < 1.0 {
+                            let r = rect.translate(vec2(0.0, (1.0 - p) * 10.0));
+                            ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                                ui.multiply_opacity(p);
+                                paint_row(ui, &theme, &mut self.images, l, m, r, &tools, &mut actions);
+                            });
+                        } else {
+                            paint_row(ui, &theme, &mut self.images, l, m, rect, &tools, &mut actions);
+                        }
                     }
                 }
                 y += h;
@@ -521,7 +545,11 @@ impl App {
                     self.ask("Delete this message?", "It's deleted for everyone. (Hold Shift to skip this question.)", "Delete", move |app| app.delete_message(&t2, id));
                 }
             }
-            RowAction::Link(url) => crate::desktop::open_url(&url),
+            // an invite link joins that server here; anything else opens in the browser
+            RowAction::Link(url) => match crate::links::invite_code(&url) {
+                Some(code) => self.join_invite(code),
+                None => crate::desktop::open_url(&url),
+            },
             RowAction::Image(url) => self.lightbox = Some(url),
             RowAction::Reveal(id) => {
                 if let Some(c) = self.chats.get_mut(&key) {
@@ -858,8 +886,11 @@ fn paint_row(
     if l.mention {
         p.rect_filled(row_rect, 0.0, t.mention_bg());
         p.rect_filled(Rect::from_min_size(row_rect.min, vec2(2.0, row_rect.height())), 0.0, t.yellow);
-    } else if hovered {
-        p.rect_filled(row_rect, 0.0, alpha(t.text, 0.035));
+    } else {
+        let hv = crate::motion::fade(ui.ctx(), id.with("hover"), hovered);
+        if hv > 0.01 {
+            p.rect_filled(row_rect, 0.0, alpha(t.text, 0.035 * hv));
+        }
     }
     if let Some((hid, age)) = tools.highlight {
         if hid == m.id {

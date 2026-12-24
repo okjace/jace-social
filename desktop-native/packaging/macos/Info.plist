@@ -13,6 +13,13 @@
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Jace Social uses your microphone in calls and voice channels.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>Jace Social invite links</string>
+      <key>CFBundleURLSchemes</key><array><string>jacesocial</string></array>
+    </dict>
+  </array>
   <key>LSApplicationCategoryType</key><string>public.app-category.social-networking</string>
 </dict>
 </plist>

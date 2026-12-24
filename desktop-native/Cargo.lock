@@ -2328,7 +2328,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jace-social"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "ashpd",
@@ -2347,6 +2347,8 @@ dependencies = [
  "ksni",
  "libloading",
  "notify-rust",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "openh264",
  "opus",
  "parking_lot 0.13.0",
@@ -2363,6 +2365,7 @@ dependencies = [
  "ureq",
  "webbrowser",
  "webrtc",
+ "windows-sys 0.61.2",
  "winresource",
  "xcap",
  "zip",
