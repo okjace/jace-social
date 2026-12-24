@@ -3,6 +3,23 @@
 Releases are tagged `native-v<version>` (the Python app in `app/` keeps `app-v*`). Bump `version`
 in Cargo.toml and add a section here; pushing to main builds and publishes it.
 
+## 0.3.0
+- Everything from the website, looking like it:
+  - Settings like the website's with every tab (sounds, notifications, links and privacy,
+    accounts, your bots, developer mode and the rest), the website's ringtones and message sounds
+    and your own, background pictures, your own CSS, compact mode, theme fonts.
+  - Mute anything from a right-click menu (chats, channels, groups, servers, members); muted ones
+    are dimmed and quiet. Mark read, settings, report and copy id are there too.
+  - The website's sidebar: Find people, Poly+, Appeals and Reports for staff, the Jace bot,
+    "Not friends", typing, folding categories, the server banner and its full menu.
+  - Discover (servers, bots, apps, themes), the Theme Store and Theme editor.
+  - Reporting messages, people, servers, channels, groups and themes; staff mute and ban.
+  - Server settings: Onboarding, Discovery, Apps, Bots, custom link, pause invites, export, and
+    channel permissions (private channels, allow / deny per role or member).
+  - The emoji picker, the "Leaving Jace Social" link warning with trusted sites, "Show
+    previews?", the member list's role sections and owner crown, the Jace bot's Announcements,
+    Docs and "Talk to a person".
+
 ## 0.2.0
 - Animations that cost nothing while nothing moves: list rows and buttons fade on hover and press,
   server icons round off and their marker grows, new messages slide and fade in, switching chats

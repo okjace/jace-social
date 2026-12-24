@@ -100,8 +100,19 @@ impl App {
                     self.show_pins(c);
                 } else if step == "newserver" {
                     self.modal = Some(crate::ui_more::Modal::NewServer { join: false, name: String::new(), code: String::new(), preview: None, busy: false });
-                } else if let Some(sid) = step.strip_prefix("serversettings:") {
-                    self.server_settings(sid, crate::ui_more::ServerTab::Roles);
+                } else if let Some(rest) = step.strip_prefix("channelsettings:") {
+                    // channelsettings:<channel>@<server>
+                    let (cid, sid) = rest.split_once('@').unwrap_or((rest, ""));
+                    let ch = self.details.get(sid).and_then(|d| d.channels.iter().find(|c| c.id == cid).cloned());
+                    if let Some(c) = ch {
+                        self.edit_channel(sid, &c);
+                    }
+                } else if let Some(rest) = step.strip_prefix("serversettings:") {
+                    // serversettings:<server> or serversettings:<tab>@<server>
+                    use crate::ui_more::ServerTab::*;
+                    let (tab, sid) = rest.split_once('@').unwrap_or(("roles", rest));
+                    let tab = match tab { "overview" => Overview, "channels" => Channels, "members" => Members, "invites" => Invite, "onboarding" => Onboarding, "discovery" => Discovery, "apps" => Apps, "bans" => Bans, "bots" => Bots, _ => Roles };
+                    self.server_settings(sid, tab);
                 } else if step == "editprofile" {
                     self.edit_profile();
                 } else if let Some(rest) = step.strip_prefix("layout:") {
@@ -113,7 +124,15 @@ impl App {
                 } else if step == "wait" {
                     // leave the screen as it is (an invite link given at start, say)
                 } else if step == "settings" {
-                    self.settings_open = true;
+                    self.open_settings(None);
+                } else if let Some(tab) = step.strip_prefix("settings:") {
+                    use crate::ui_settings::STab::*;
+                    let t = match tab { "appearance" => Appearance, "sounds" => Sounds, "status" => Status, "notifications" => Notifications, "links" => Links, "accounts" => Accounts, "bots" => Bots, "advanced" => Advanced, "computer" => Computer, "voice" => Voice, _ => Profile };
+                    self.open_settings(Some(t));
+                } else if let Some(p) = step.strip_prefix("page:") {
+                    use crate::app::Page;
+                    let page = match p { "people" => Page::FindPeople, "reports" => Page::Reports, "appeals" => Page::Appeals(None), "poly" => Page::PolyPlus, "broadcast" => Page::Broadcast, other => Page::Discover(other.to_string()) };
+                    self.go_page(page);
                 } else if step == "signin" {
                     self.phase = Phase::SignedOut;
                 }

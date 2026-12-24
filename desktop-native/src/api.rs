@@ -186,8 +186,11 @@ impl Api {
         Ok(page)
     }
 
-    pub fn send(&self, t: &Target, body: &str, reply_to: Option<i64>, attachments: &[Attachment]) -> Res<Message> {
+    pub fn send(&self, t: &Target, body: &str, reply_to: Option<i64>, attachments: &[Attachment], no_embed: bool) -> Res<Message> {
         let mut fields = json!({ "body": body });
+        if no_embed {
+            fields["no_embed"] = json!(true);
+        }
         if let Some(r) = reply_to {
             fields["reply_to"] = json!(r);
         }
@@ -327,6 +330,7 @@ impl Api {
                         size,
                         width: dims.map(|d| d.0),
                         height: dims.map(|d| d.1),
+                        no_preview: None,
                     });
                 }
                 Err(code) => {
@@ -368,6 +372,16 @@ impl Api {
         }
         resp.body_mut().with_config().limit(limit).read_to_vec().ok()
     }
+}
+
+/// A public file by URL, without an Api (sounds).
+pub fn fetch_bytes(url: &str, limit: u64) -> Option<Vec<u8>> {
+    let url = if url.starts_with('/') { format!("{}{}", site(), url) } else { url.to_string() };
+    let mut resp = agent().get(&url).call().ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.body_mut().with_config().limit(limit).read_to_vec().ok()
 }
 
 fn decode<T: DeserializeOwned>(v: Value) -> Res<T> {

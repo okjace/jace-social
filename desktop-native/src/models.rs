@@ -1,6 +1,7 @@
 //! What the API sends, mirroring `server/lib/client.ts`. Everything the server might leave out has a
 //! default, and unknown fields are ignored, so a newer server never breaks an older app.
 
+use serde_json::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -135,7 +136,7 @@ pub struct Realtime {
     pub key: String,
 }
 
-/// Settings that follow you to every device (the subset the desktop app uses).
+/// Settings that follow you to every device (server/lib/client.ts Settings).
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
@@ -156,6 +157,21 @@ pub struct Settings {
     pub ringtone: Option<String>,
     pub calling_sound: Option<String>,
     pub show_embeds: Option<bool>,
+    pub show_avatars: Option<bool>,
+    pub message_sound: Option<String>,
+    pub message_sound_when: Option<String>,
+    pub developer: Option<bool>,
+    pub background: Option<String>,
+    pub background_opacity: Option<f32>,
+    pub custom_css: Option<String>,
+    pub theme_css: Option<String>,
+    pub theme_id: Option<String>,
+    pub theme_name: Option<String>,
+    pub open_dms: Option<bool>,
+    pub public_profile: Option<bool>,
+    pub preview_ask: Option<bool>,
+    pub preview_links: Option<bool>,
+    pub preview_files: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -181,6 +197,14 @@ pub struct Me {
     pub accent_color: Option<String>,
     pub links: Option<Vec<Link>>,
     pub handle_change_at: Option<String>,
+    pub minecraft_linked: bool,
+    pub jace_linked: bool,
+    pub cape_url: Option<String>,
+    pub jace_staff: Option<bool>,
+    pub appeals: Option<String>,
+    pub bot_owner: Option<String>,
+    pub onboarded: bool,
+    pub moderation: Option<Value>,
 }
 
 impl Me {
@@ -234,11 +258,14 @@ pub struct Attachment {
     pub width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
+    /// sent as a file to download, without a preview in the chat (Settings -> Links & privacy)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_preview: Option<bool>,
 }
 
 impl Attachment {
     pub fn is_image(&self) -> bool {
-        self.mime.starts_with("image/")
+        self.mime.starts_with("image/") && self.no_preview != Some(true)
     }
 }
 
@@ -429,6 +456,8 @@ pub struct ServerItem {
     pub name: String,
     pub icon_url: Option<String>,
     pub unread: u32,
+    /// "owner" | "admin" | "member"
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -494,6 +523,8 @@ pub struct ServerInfo {
     pub system_channel: Option<String>,
     pub invites_paused: bool,
     pub onboarding: Vec<OnboardingQuestion>,
+    /// {message, channels: [{id, description, emoji}]}
+    pub welcome: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -509,6 +540,7 @@ pub struct OnboardingQuestion {
 pub struct OnboardingOption {
     pub label: String,
     pub emoji: Option<String>,
+    pub role_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -523,6 +555,18 @@ pub struct ServerDetail {
     pub members: Vec<Person>,
     pub voice: Vec<VoiceState>,
     pub onboarded: Option<bool>,
+    /// channel permission overrides (a role's or member's allow / deny bits in one channel)
+    pub overrides: Vec<Override>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Override {
+    pub channel_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub allow: i64,
+    pub deny: i64,
 }
 
 /// Permission bits (server/lib/permbits.ts).

@@ -1,12 +1,11 @@
 //! The screens: sign-in, the main layout (server rail, sidebar, chat, member list), the friends
 //! page, settings and the picture viewer. Glass panels over the glows, like the website.
 
-use crate::api::site;
-use crate::app::{App, FriendsTab, Phase, View, first_text_channel};
+use crate::app::{App, FriendsTab, Phase, View};
 use crate::desktop;
 use crate::fonts::bold;
 use crate::images::Images;
-use crate::models::{perm, *};
+use crate::models::*;
 use crate::theme::{Theme, alpha};
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Vec2, pos2, vec2};
 
@@ -61,7 +60,7 @@ pub fn presence_color(t: &Theme, s: &str) -> Color32 {
 }
 
 /// An unread count; it pops when the number goes up.
-fn badge(ui: &egui::Ui, t: &Theme, center: egui::Pos2, n: u32, key: impl std::hash::Hash + std::fmt::Debug) {
+pub(crate) fn badge(ui: &egui::Ui, t: &Theme, center: egui::Pos2, n: u32, key: impl std::hash::Hash + std::fmt::Debug) {
     let s = crate::motion::pop(ui.ctx(), egui::Id::new(("badge", key)), n);
     let text = if n > 99 { "99+".to_string() } else { n.to_string() };
     let g = ui.painter().layout_no_wrap(text, FontId::proportional(11.0 * s), Color32::WHITE);
@@ -71,7 +70,7 @@ fn badge(ui: &egui::Ui, t: &Theme, center: egui::Pos2, n: u32, key: impl std::ha
     ui.painter().galley(r.center() - g.size() / 2.0, g, Color32::WHITE);
 }
 
-fn glass(ui: &egui::Ui, t: &Theme, r: Rect, strong: bool) {
+pub(crate) fn glass(ui: &egui::Ui, t: &Theme, r: Rect, strong: bool) {
     let fill = if strong { t.glass_strong_fill() } else { t.glass_fill() };
     let cr = CornerRadius::same(t.panel_radius.round().min(40.0) as u8);
     ui.painter().add(egui::epaint::Shadow { offset: [0, 8], blur: 30, spread: 0, color: Color32::from_black_alpha(if t.light { 25 } else { 70 }) }.as_shape(r, cr));
@@ -79,7 +78,7 @@ fn glass(ui: &egui::Ui, t: &Theme, r: Rect, strong: bool) {
 }
 
 /// A row in a list (friend, chat, channel): highlighted when selected or hovered.
-fn list_row(ui: &mut egui::Ui, t: &Theme, h: f32, selected: bool, id: impl std::hash::Hash + std::fmt::Debug) -> (Rect, egui::Response) {
+pub(crate) fn list_row(ui: &mut egui::Ui, t: &Theme, h: f32, selected: bool, id: impl std::hash::Hash + std::fmt::Debug) -> (Rect, egui::Response) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     let resp = ui.interact(r, ui.id().with(id), Sense::click());
     // the highlight fades in and out (hover 5 %, pressed 8 %, selected 10 %)
@@ -87,14 +86,21 @@ fn list_row(ui: &mut egui::Ui, t: &Theme, h: f32, selected: bool, id: impl std::
     let hover = crate::motion::fade(ctx, resp.id.with("hover"), resp.hovered());
     let press = crate::motion::fade(ctx, resp.id.with("press"), resp.is_pointer_button_down_on());
     let sel = crate::motion::fade(ctx, resp.id.with("sel"), selected);
-    let a = (0.05 * hover + 0.03 * press).max(0.10 * sel);
-    if a > 0.002 {
-        ui.painter().rect_filled(r, t.control_radius, alpha(t.text, a));
+    // hover: the soft glass; selected: the accent wash and glowing bar (globals.css .side-item)
+    let a = 0.05 * hover + 0.03 * press;
+    if a > 0.002 && sel < 0.99 {
+        ui.painter().rect_filled(r, 10.0, alpha(t.text, a * (1.0 - sel)));
+    }
+    if sel > 0.01 {
+        let p = ui.painter().clone().with_layer_id(ui.layer_id());
+        let mut p = p;
+        p.set_opacity(sel);
+        crate::ui_settings::paint_active(&p, t, r);
     }
     (r, resp.on_hover_cursor(egui::CursorIcon::PointingHand))
 }
 
-fn section_label(ui: &mut egui::Ui, t: &Theme, s: &str) {
+pub(crate) fn section_label(ui: &mut egui::Ui, t: &Theme, s: &str) {
     ui.add_space(8.0);
     ui.label(bold(s.to_uppercase()).size(t.font_size * 0.72).color(t.muted));
     ui.add_space(2.0);
@@ -118,6 +124,15 @@ impl eframe::App for App {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("people"), std::sync::Arc::new(people)));
         let screen = ui.max_rect();
         self.theme.paint_backdrop(ui.painter(), screen);
+        // your background picture (Settings -> Appearance), covering the window behind the panels
+        if let Some(bg) = self.me.as_ref().and_then(|m| m.settings.background.clone()).filter(|b| !b.is_empty() && self.prefs.appearance == "account") {
+            if let Some((tex, size)) = self.images.get(&bg, 2048) {
+                let k = (screen.width() / size.x).max(screen.height() / size.y);
+                let img = Rect::from_center_size(screen.center(), size * k);
+                let uv = Rect::from_min_max(pos2((screen.min.x - img.min.x) / img.width(), (screen.min.y - img.min.y) / img.height()), pos2((screen.max.x - img.min.x) / img.width(), (screen.max.y - img.min.y) / img.height()));
+                ui.painter().image(tex, screen, uv, Color32::WHITE);
+            }
+        }
         let title = match self.unread_total() {
             0 => desktop::APP_NAME.to_string(),
             n => format!("({n}) {}", desktop::APP_NAME),
@@ -284,7 +299,7 @@ impl App {
             (View::Home, Some(Target::Channel(c)), _) => self.groups.iter().any(|gr| gr.id == *c),
             _ => false,
         };
-        let show_right = layout != "focus" && t.layout != "focus" && screen.width() > 980.0 && has_right;
+        let show_right = layout != "focus" && t.layout != "focus" && screen.width() > 980.0 && has_right && self.prefs.show_members;
         let side_w = if screen.width() < 700.0 { 200.0 } else { t.side_w };
         let right_w = t.right_w;
         // rail along the top or bottom (dock, top), or a column
@@ -363,8 +378,9 @@ impl App {
             if let Some((tex, _)) = app.images.get_bytes("app-icon", &std::sync::Arc::new(desktop::ICON_PNG.to_vec()), 128) {
                 egui::Image::new((tex, vec2(size * 0.66, size * 0.66))).paint_at(ui, Rect::from_center_size(r.center(), vec2(size * 0.66, size * 0.66)));
             }
-            let dm_unread: u32 = app.friends.friends.iter().chain(app.friends.jace.iter()).chain(app.friends.others.iter().flatten()).map(|p| p.unread.unwrap_or(0)).sum::<u32>()
-                + app.groups.iter().map(|g| g.unread).sum::<u32>();
+            let dm_unread: u32 = app.friends.friends.iter().chain(app.friends.jace.iter()).chain(app.friends.others.iter().flatten()).filter(|p| !app.is_muted(&p.uuid)).map(|p| p.unread.unwrap_or(0)).sum::<u32>()
+                + app.groups.iter().filter(|g| !app.is_muted(&g.id)).map(|g| g.unread).sum::<u32>()
+                + app.friends.incoming.len() as u32;
             if dm_unread > 0 {
                 badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), dm_unread, "home");
             }
@@ -372,6 +388,7 @@ impl App {
                 app.view = View::Home;
                 app.open = None;
                 app.forum = None;
+                app.page = None;
             }
             let (sep, _) = ui.allocate_exact_size(if horizontal { vec2(2.0, 32.0) } else { vec2(32.0, 2.0) }, Sense::hover());
             ui.painter().rect_filled(sep, 1.0, t.glass_line());
@@ -382,17 +399,24 @@ impl App {
                 let active = app.view == View::Server(s.id.clone());
                 let round = t.rail_radius.min(size / 2.0);
                 let radius = egui::lerp(round..=15.0, crate::motion::fade(ui.ctx(), resp.id.with("morph"), active || resp.hovered()));
+                let muted = app.is_muted(&s.id);
                 let mut drawn = false;
                 if let Some(u) = s.icon_url.as_deref() {
                     if let Some((tex, _)) = app.images.get(u, 128) {
-                        egui::Image::new((tex, r.size())).corner_radius(radius).paint_at(ui, r);
+                        egui::Image::new((tex, r.size())).corner_radius(radius).tint(Color32::from_white_alpha(if muted { 128 } else { 255 })).paint_at(ui, r);
                         drawn = true;
                     }
                 }
                 if !drawn {
-                    ui.painter().rect_filled(r, radius, if active { t.accent } else { t.glass_soft_fill() });
+                    let mut p = ui.painter().clone();
+                    p.set_opacity(if muted { 0.5 } else { 1.0 });
+                    // globals.css .rail-item: the accent on hover and when open
+                    let lit = crate::motion::fade(ui.ctx(), resp.id.with("lit"), active || resp.hovered());
+                    let fill: Color32 = egui::lerp(egui::Rgba::from(t.glass_soft_fill())..=egui::Rgba::from(t.accent), lit).into();
+                    p.rect_filled(r, radius, fill);
                     let ini: String = s.name.split_whitespace().filter_map(|w| w.chars().next()).take(3).collect();
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, ini, FontId::proportional(size * 0.31), if active { t.on_accent } else { t.text });
+                    let col: Color32 = egui::lerp(egui::Rgba::from(t.text)..=egui::Rgba::from(t.on_accent), lit).into();
+                    p.text(r.center(), Align2::CENTER_CENTER, ini, crate::fonts::bold_font_id(size * 0.31), col);
                 }
                 // the pill: active / unread
                 let pill = if active { 36.0 } else if resp.hovered() { 20.0 } else if s.unread > 0 { 10.0 } else { 0.0 };
@@ -411,18 +435,31 @@ impl App {
                     ui.painter().circle_filled(r.right_top() + vec2(-6.0, 6.0), 7.0, t.panel);
                     ui.painter().text(r.right_top() + vec2(-6.0, 6.0), Align2::CENTER_CENTER, "🔊", FontId::proportional(9.0), t.accent);
                 }
-                if s.unread > 0 && !active {
+                if s.unread > 0 && !active && !muted {
                     badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), s.unread, ("srv", &s.id));
                 }
-                if resp.on_hover_text(&s.name).clicked() {
+                let resp = resp.on_hover_text(if muted { format!("{} (muted)", s.name) } else { s.name.clone() });
+                if resp.clicked() {
                     app.open_server(&s.id);
                 }
+                app.place_menu(&resp, crate::ui_side::Place::Server(s.id.clone(), s.name.clone()));
             }
             let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
             ui.painter().rect(r, size / 2.0, Color32::TRANSPARENT, Stroke::new(1.0, t.glass_line()), egui::StrokeKind::Inside);
             ui.painter().text(r.center(), Align2::CENTER_CENTER, "+", FontId::proportional(22.0), t.accent);
             if resp.on_hover_text("Make or join a server").clicked() {
                 app.modal = Some(crate::ui_more::Modal::NewServer { join: false, name: String::new(), code: String::new(), preview: None, busy: false });
+            }
+            // Discover: servers, bots, apps and themes
+            let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+            let on = matches!(app.page, Some(crate::app::Page::Discover(_)));
+            let lit = crate::motion::fade(ui.ctx(), resp.id.with("lit"), on || resp.hovered());
+            let round = t.rail_radius.min(size / 2.0);
+            let fill: Color32 = egui::lerp(egui::Rgba::from(t.glass_soft_fill())..=egui::Rgba::from(t.accent), lit).into();
+            ui.painter().rect_filled(r, egui::lerp(round..=15.0, lit), fill);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "🧭", FontId::proportional(20.0), t.text);
+            if resp.on_hover_text("Discover servers, bots and apps").clicked() {
+                app.go_page(crate::app::Page::Discover("servers".into()));
             }
         };
         if horizontal {
@@ -489,241 +526,81 @@ impl App {
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Button::new(RichText::new("⚙").size(18.0)).frame(false)).on_hover_text("Settings").clicked() {
-                        self.settings_open = true;
+                        self.open_settings(None);
                     }
                 });
             });
         });
-    }
-
-    fn home_list(&mut self, ui: &mut egui::Ui) {
-        let t = self.theme.clone();
-        let pending = self.friends.incoming.len() as u32;
-        let (r, resp) = list_row(ui, &t, 40.0, self.open.is_none(), "friends-page");
-        ui.painter().text(r.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, "👥   Friends", FontId::proportional(t.font_size), t.text);
-        if pending > 0 {
-            badge(ui, &t, r.right_center() - vec2(18.0, 0.0), pending, "pending");
-        }
-        if resp.clicked() {
-            self.open = None;
-        }
-        egui::ScrollArea::vertical().id_salt("home-list").auto_shrink(false).show(ui, |ui| {
-            section_label(ui, &t, "Direct messages");
-            let mut people: Vec<Person> = self.friends.jace.iter().cloned().collect();
-            let mut rest: Vec<Person> = self.friends.friends.iter().chain(self.friends.others.iter().flatten()).cloned().collect();
-            rest.sort_by(|a, b| {
-                (b.unread.unwrap_or(0) > 0, b.presence() != "offline", a.shown_name().to_lowercase()).cmp(&(a.unread.unwrap_or(0) > 0, a.presence() != "offline", b.shown_name().to_lowercase()))
-            });
-            people.extend(rest);
-            for p in people {
-                let selected = self.open == Some(Target::Direct(p.uuid.clone()));
-                let (r, resp) = list_row(ui, &t, 44.0, selected, ("dm", &p.uuid));
-                if !ui.is_rect_visible(r) {
-                    continue;
-                }
-                let ar = Rect::from_min_size(r.min + vec2(8.0, 6.0), vec2(32.0, 32.0));
-                avatar_raw(ui, &mut self.images, &t, ar, p.shown_name(), p.avatar_url.as_deref(), &p.uuid, Some(p.presence()));
-                let unread = p.unread.unwrap_or(0);
-                let name_col = if unread > 0 || selected { t.text } else { alpha(t.text, 0.85) };
-                ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 14.0), Align2::LEFT_CENTER, p.shown_name(), FontId::proportional(t.font_size * 0.95), name_col);
-                let act = if p.official == Some(true) { "Official bot".to_string() } else { p.short_activity() };
-                ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 31.0), Align2::LEFT_CENTER, short(&act, 28), FontId::proportional(t.font_size * 0.72), t.muted);
-                if unread > 0 {
-                    badge(ui, &t, r.right_center() - vec2(18.0, 0.0), unread, ("dm", &p.uuid));
-                }
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{}, {}{}", p.shown_name(), act, if unread > 0 { format!(", {unread} unread") } else { String::new() })));
-                if resp.clicked() {
-                    self.open_chat(Target::Direct(p.uuid.clone()));
-                }
-            }
-            ui.horizontal(|ui| {
-                section_label(ui, &t, "Group chats");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("+").size(16.0).color(t.muted)).frame(false)).on_hover_text("New group chat").clicked() {
-                        self.modal = Some(crate::ui_more::Modal::NewGroup { name: String::new(), picked: Default::default() });
-                    }
-                });
-            });
-            for g in self.groups.clone() {
-                let selected = self.open == Some(Target::Channel(g.id.clone()));
-                let (r, resp) = list_row(ui, &t, 44.0, selected, ("grp", &g.id));
-                if !ui.is_rect_visible(r) {
-                    continue;
-                }
-                let ar = Rect::from_min_size(r.min + vec2(8.0, 6.0), vec2(32.0, 32.0));
-                avatar_raw(ui, &mut self.images, &t, ar, &g.name, g.icon_url.as_deref(), &g.id, None);
-                ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 14.0), Align2::LEFT_CENTER, short(&g.name, 24), FontId::proportional(t.font_size * 0.95), t.text);
-                ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 31.0), Align2::LEFT_CENTER, format!("{} members", g.members.len()), FontId::proportional(t.font_size * 0.72), t.muted);
-                if g.unread > 0 {
-                    badge(ui, &t, r.right_center() - vec2(18.0, 0.0), g.unread, ("grp", &g.id));
-                }
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Group chat {}", g.name)));
-                if resp.clicked() {
-                    self.open_chat(Target::Channel(g.id.clone()));
-                }
-            }
-        });
-    }
-
-    fn channel_list(&mut self, ui: &mut egui::Ui, sid: &str) {
-        let t = self.theme.clone();
-        let Some(d) = self.details.get(sid).cloned() else {
-            let name = self.servers.iter().find(|s| s.id == sid).map(|s| s.name.clone()).unwrap_or_default();
-            ui.label(bold(name).size(t.font_size * 1.05));
-            ui.add_space(20.0);
-            ui.spinner();
-            return;
-        };
-        ui.add_space(4.0);
-        let head = ui.add(egui::Label::new(bold(format!("{}  ▾", d.server.name)).size(t.font_size * 1.05)).sense(Sense::click()).truncate());
-        let perms = d.perms.unwrap_or(0);
-        let manage = d.owner || [perm::MANAGE_SERVER, perm::MANAGE_CHANNELS, perm::MANAGE_ROLES, perm::KICK, perm::BAN].iter().any(|p| perm::has(perms, *p));
-        egui::Popup::menu(&head).show(|ui| {
-            if perm::has(perms, perm::INVITE) && ui.button("👋  Invite people").clicked() {
-                self.copy_invite(sid);
-                ui.close();
-            }
-            if manage && ui.button("⚙  Server settings").clicked() {
-                self.server_settings(sid, crate::ui_more::ServerTab::Overview);
-                ui.close();
-            }
-            if (d.owner || perm::has(perms, perm::MANAGE_CHANNELS)) && ui.button("＋  Create channel").clicked() {
-                self.server_settings(sid, crate::ui_more::ServerTab::Channels);
-                ui.close();
-            }
-            if ui.button("👥  Members").clicked() {
-                self.server_settings(sid, crate::ui_more::ServerTab::Members);
-                ui.close();
-            }
-            let muted = self.me.as_ref().is_some_and(|m| m.settings.muted.iter().flatten().any(|x| x == sid));
-            if ui.button(if muted { "🔔  Unmute server" } else { "🔕  Mute server" }).clicked() {
-                self.toggle_mute(sid);
-                ui.close();
-            }
-            if !d.owner && ui.button(RichText::new("🚪  Leave server").color(t.red)).clicked() {
-                self.leave_server(sid);
-                ui.close();
-            }
-        });
-        ui.add_space(4.0);
-        let sep = ui.available_rect_before_wrap();
-        ui.painter().line_segment([pos2(sep.min.x, sep.min.y), pos2(sep.max.x, sep.min.y)], Stroke::new(1.0, t.glass_line()));
-        let mut top: Vec<&Channel> = d.channels.iter().filter(|c| c.parent_id.is_none() && c.kind() != "category").collect();
-        top.sort_by_key(|c| c.position.unwrap_or(0));
-        let mut cats: Vec<&Channel> = d.channels.iter().filter(|c| c.kind() == "category").collect();
-        cats.sort_by_key(|c| c.position.unwrap_or(0));
-        let mut clicked: Option<Channel> = None;
-        egui::ScrollArea::vertical().id_salt(("chans", sid)).auto_shrink(false).show(ui, |ui| {
-            ui.add_space(6.0);
-            let forum = self.forum.clone();
-            let in_room = self.calls.room_channel();
-            let speaking = self.calls.speaking_set();
-            let images = &mut self.images;
-            let mut row = |ui: &mut egui::Ui, c: &Channel, clicked: &mut Option<Channel>, open: &Option<Target>| {
-                let selected = *open == Some(Target::Channel(c.id.clone())) || forum.as_deref() == Some(c.id.as_str()) || (c.is_voice() && in_room.as_deref() == Some(c.id.as_str()));
-                let (r, resp) = list_row(ui, &t, 32.0, selected, ("ch", &c.id));
-                let icon = match c.kind() {
-                    "announcement" => "📢",
-                    "voice" | "stage" => "🔊",
-                    "forum" | "media" => "💬",
-                    _ => "#",
-                };
-                let unread = c.unread.unwrap_or(0);
-                let col = if selected || unread > 0 { t.text } else { t.muted };
-                ui.painter().text(r.left_center() + vec2(12.0, 0.0), Align2::CENTER_CENTER, icon, FontId::proportional(t.font_size * 0.95), t.muted);
-                let name = ui.painter().layout_no_wrap(short(&c.name, 26), FontId::proportional(t.font_size * 0.92), col);
-                let at = pos2(r.min.x + 26.0, r.center().y - name.size().y / 2.0);
-                if unread > 0 {
-                    ui.painter().galley(at + vec2(0.4, 0.0), name.clone(), col);
-                }
-                ui.painter().galley(at, name, col);
-                if unread > 0 && !selected {
-                    badge(ui, &t, r.right_center() - vec2(18.0, 0.0), unread, ("ch", &c.id));
-                }
-                let resp = if c.is_voice() { resp.on_hover_text("Voice channel - click to join") } else { resp };
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{} channel {}", c.kind(), c.name)));
-                if resp.clicked() {
-                    *clicked = Some(c.clone());
-                }
-                // who's in a voice channel
-                if c.is_voice() {
-                    for v in d.voice.iter().filter(|v| v.channel_id == c.id) {
-                        let (vr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
-                        let ar = Rect::from_min_size(vr.min + vec2(26.0, 3.0), vec2(20.0, 20.0));
-                        let speaking = speaking.contains(&v.uuid);
-                        if speaking {
-                            ui.painter().circle_stroke(ar.center(), 11.5, Stroke::new(2.0, Color32::from_rgb(0x3d, 0xdc, 0x84)));
-                        }
-                        avatar(ui, images, &t, ar, Some(&v.uuid), None);
-                        let name = d.members.iter().find(|m| m.uuid == v.uuid).map(|m| m.shown_name().to_string()).unwrap_or_else(|| "Someone".into());
-                        ui.painter().text(pos2(ar.max.x + 8.0, vr.center().y), Align2::LEFT_CENTER, short(&name, 18), FontId::proportional(t.font_size * 0.82), t.muted);
-                        let marks = format!("{}{}{}", if v.streaming { "🖥 " } else { "" }, if v.muted { "🔇" } else { "" }, if v.deafened { "🎧" } else { "" });
-                        ui.painter().text(pos2(vr.max.x - 8.0, vr.center().y), Align2::RIGHT_CENTER, marks, FontId::proportional(11.0), t.muted);
-                    }
-                }
-            };
-            let open = self.open.clone();
-            for c in &top {
-                row(ui, c, &mut clicked, &open);
-            }
-            for cat in &cats {
-                ui.add_space(6.0);
-                ui.label(bold(cat.name.to_uppercase()).size(t.font_size * 0.7).color(t.muted));
-                let mut kids: Vec<&Channel> = d.channels.iter().filter(|c| c.parent_id.as_deref() == Some(&cat.id)).collect();
-                kids.sort_by_key(|c| c.position.unwrap_or(0));
-                for c in kids {
-                    row(ui, c, &mut clicked, &open);
-                }
-            }
-        });
-        if let Some(c) = clicked {
-            if c.is_chat() {
-                self.last_channel.insert(sid.to_string(), c.id.clone());
-                self.open_chat(Target::Channel(c.id.clone()));
-            } else if c.is_voice() {
-                self.join_room(&c.id, Some(sid), &c.name);
-            } else if c.is_forum() {
-                self.open_forum(&c.id);
-            } else {
-                desktop::open_url(&format!("{}/app", site()));
-            }
-        }
-        let _ = first_text_channel;
     }
 
     fn members_panel(&mut self, ui: &mut egui::Ui) {
         let t = self.theme.clone();
-        let members: Vec<Person> = match (&self.view, &self.open) {
-            (View::Server(sid), _) => self.details.get(sid).map(|d| d.members.clone()).unwrap_or_default(),
-            (View::Home, Some(Target::Channel(c))) => self.groups.iter().find(|g| g.id == *c).map(|g| g.members.clone()).unwrap_or_default(),
-            _ => vec![],
+        let (members, owner, roles): (Vec<Person>, Option<String>, Vec<Role>) = match (&self.view, &self.open) {
+            (View::Server(sid), _) => self.details.get(sid).map(|d| (d.members.clone(), d.server.owner.clone(), d.roles.clone())).unwrap_or_default(),
+            (View::Home, Some(Target::Channel(c))) => self.groups.iter().find(|g| g.id == *c).map(|g| (g.members.clone(), g.owner.clone(), vec![])).unwrap_or_default(),
+            _ => (vec![], None, vec![]),
         };
-        let (mut online, mut offline): (Vec<Person>, Vec<Person>) = members.into_iter().partition(|p| p.presence() != "offline");
-        online.sort_by_key(|p| p.shown_name().to_lowercase());
-        offline.sort_by_key(|p| p.shown_name().to_lowercase());
+        // the website's member list: hoisted roles first (online people in them), then Online, then Offline
+        let mut hoisted: Vec<&Role> = roles.iter().filter(|r| r.hoist == Some(true) && r.is_default != Some(true)).collect();
+        hoisted.sort_by_key(|r| -r.position);
+        let group_of = |m: &Person| -> String {
+            if m.presence() == "offline" {
+                return "offline".into();
+            }
+            hoisted.iter().find(|r| m.roles.as_ref().is_some_and(|mine| mine.contains(&r.id))).map(|r| r.id.clone()).unwrap_or_else(|| "online".into())
+        };
+        let mut sections: Vec<(String, String)> = hoisted.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+        sections.push(("online".into(), "Online".into()));
+        sections.push(("offline".into(), "Offline".into()));
+        let mut menu: Vec<(egui::Response, Person)> = vec![];
         egui::ScrollArea::vertical().id_salt("members").auto_shrink(false).show(ui, |ui| {
-            for (label, list) in [("Online", online), ("Offline", offline)] {
+            for (key, title) in sections {
+                let mut list: Vec<&Person> = members.iter().filter(|m| group_of(m) == key).collect();
                 if list.is_empty() {
                     continue;
                 }
-                section_label(ui, &t, &format!("{label} — {}", list.len()));
+                list.sort_by_key(|p| p.shown_name().to_lowercase());
+                section_label(ui, &t, &format!("{title} — {}", list.len()));
                 for p in list {
                     let (r, resp) = list_row(ui, &t, 40.0, false, ("mem", &p.uuid));
                     if !ui.is_rect_visible(r) {
                         continue;
                     }
+                    let mut painter = ui.painter().clone();
+                    painter.set_opacity(if p.presence() == "offline" { 0.55 } else { 1.0 });
                     let ar = Rect::from_min_size(r.min + vec2(6.0, 4.0), vec2(32.0, 32.0));
                     avatar_raw(ui, &mut self.images, &t, ar, p.shown_name(), p.avatar_url.as_deref(), &p.uuid, Some(p.presence()));
-                    let col = self.role_color_for(&p).unwrap_or(if p.presence() == "offline" { t.muted } else { t.text });
-                    ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 13.0), Align2::LEFT_CENTER, short(p.shown_name(), 22), FontId::proportional(t.font_size * 0.9), col);
-                    let sub = if p.is_bot == Some(true) { "Bot".to_string() } else { p.short_activity() };
-                    ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 29.0), Align2::LEFT_CENTER, short(&sub, 26), FontId::proportional(t.font_size * 0.7), t.muted);
-                    if resp.on_hover_text("Profile").clicked() {
+                    let col = self.role_color_for(p).unwrap_or(t.text);
+                    let g = painter.layout_no_wrap(short(p.shown_name(), 20), FontId::proportional(t.font_size * 0.9), col);
+                    let mut x = ar.max.x + 10.0 + g.size().x;
+                    painter.galley(pos2(ar.max.x + 10.0, r.min.y + 13.0 - g.size().y / 2.0), g, col);
+                    if p.is_bot == Some(true) {
+                        let official = p.uuid == crate::app::JACE_BOT;
+                        let label = if official { "✓ OFFICIAL" } else { "BOT" };
+                        let tg = painter.layout_no_wrap(label.into(), FontId::proportional(9.5), Color32::WHITE);
+                        let tr = Rect::from_min_size(pos2(x + 5.0, r.min.y + 6.0), tg.size() + vec2(8.0, 3.0));
+                        painter.rect_filled(tr, 4.0, if official { t.accent } else { t.blue });
+                        painter.galley(tr.min + vec2(4.0, 1.5), tg, Color32::WHITE);
+                        x = tr.max.x;
+                    }
+                    if owner.as_deref() == Some(p.uuid.as_str()) {
+                        painter.text(pos2(x + 5.0, r.min.y + 13.0), Align2::LEFT_CENTER, "👑", FontId::proportional(11.0), t.yellow);
+                    }
+                    let sub = if p.is_bot == Some(true) { p.bio.clone().unwrap_or_else(|| "Bot".into()) } else { p.short_activity() };
+                    painter.text(pos2(ar.max.x + 10.0, r.min.y + 29.0), Align2::LEFT_CENTER, short(&sub, 26), FontId::proportional(t.font_size * 0.7), t.muted);
+                    let resp = resp.on_hover_text(if owner.as_deref() == Some(p.uuid.as_str()) { "Owner - profile" } else { "Profile" });
+                    if resp.clicked() {
                         self.open_profile(&p.uuid);
                     }
+                    menu.push((resp, p.clone()));
                 }
             }
         });
+        for (resp, p) in menu {
+            if p.uuid != self.me_uuid() {
+                self.place_menu(&resp, crate::ui_side::Place::Person(p));
+            }
+        }
     }
 
     fn role_color_for(&self, p: &Person) -> Option<Color32> {
@@ -776,6 +653,10 @@ impl App {
             self.forum_view(ui, rect, &f);
             return;
         }
+        if let (Some(p), None) = (self.page.clone(), &self.open) {
+            self.page_view(ui, rect, p);
+            return;
+        }
         let Some(target) = self.open.clone() else {
             if self.view == View::Home {
                 self.friends_page(ui, rect);
@@ -798,6 +679,10 @@ impl App {
                         self.open_profile(u);
                     }
                     ui.label(RichText::new(p.short_activity()).color(t.muted).size(t.font_size * 0.8));
+                    if u == crate::app::JACE_BOT {
+                        self.jace_tabs(ui, &t);
+                        return;
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if p.is_bot != Some(true) && self.friends.friends.iter().any(|f| f.uuid == *u) {
                             let busy = self.calls.dm_peer().is_some();
@@ -816,6 +701,14 @@ impl App {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("⚙").on_hover_text("Group settings").clicked() {
                                 self.modal = Some(crate::ui_more::Modal::GroupSettings { id: g.id.clone(), name: g.name.clone(), add: Default::default() });
+                            }
+                            if ui.button("🚩").on_hover_text("Report this group chat").clicked() {
+                                self.report(serde_json::json!({ "kind": "group", "channel_id": g.id }), format!("Report the group chat \"{}\"", g.name), "Jace Social's staff see this.".into());
+                            }
+                            let on = self.prefs.show_members;
+                            if ui.selectable_label(on, "👥").on_hover_text("Members").clicked() {
+                                self.prefs.show_members = !on;
+                                self.prefs.save();
                             }
                             if ui.button("📌").on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(&g.id);
@@ -839,16 +732,29 @@ impl App {
                         });
                     } else {
                         let ch = self.details.values().flat_map(|d| d.channels.iter()).find(|ch| ch.id == *c).cloned();
-                        if let Some(ch) = ch {
+                        if let Some(ch) = &ch {
                             ui.label(RichText::new(if ch.kind() == "announcement" { "📢" } else { "#" }).color(t.muted).size(t.font_size * 1.2));
                             ui.label(bold(&ch.name).size(t.font_size * 1.05));
                             if let Some(topic) = ch.topic.as_deref().filter(|s| !s.is_empty()) {
                                 ui.label(RichText::new(short(topic, 80)).color(t.muted).size(t.font_size * 0.8)).on_hover_text(topic);
                             }
                         }
+                        let slow = ch.as_ref().and_then(|x| x.slowmode).unwrap_or(0);
+                        let ch_name = ch.as_ref().map(|x| x.name.clone()).unwrap_or_default();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("🚩").on_hover_text("Report this channel").clicked() {
+                                self.report(serde_json::json!({ "kind": "channel", "channel_id": c }), format!("Report #{ch_name}"), "Jace Social's staff see this.".into());
+                            }
+                            let on = self.prefs.show_members;
+                            if ui.selectable_label(on, "👥").on_hover_text("Members").clicked() {
+                                self.prefs.show_members = !on;
+                                self.prefs.save();
+                            }
                             if ui.button("📌").on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(c);
+                            }
+                            if slow > 0 {
+                                ui.label(RichText::new(format!("🐢 {slow}s")).color(t.muted).size(t.font_size * 0.8)).on_hover_text("Slowmode");
                             }
                         });
                     }
@@ -856,6 +762,10 @@ impl App {
             });
         });
         let body = Rect::from_min_max(pos2(rect.min.x, head.max.y), rect.max);
+        if target == Target::Direct(crate::app::JACE_BOT.into()) && self.jace_tab != "chat" {
+            self.jace_pane(ui, body, &t);
+            return;
+        }
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| self.chat_view(ui, &target));
     }
 
@@ -977,164 +887,7 @@ impl App {
                 self.lightbox = None;
             }
         }
-        if self.settings_open {
-            let mut switch_to: Option<String> = None;
-            let mut remove: Option<String> = None;
-            crate::motion::grow_modal(&ctx, egui::Id::new("settings"));
-            let modal = egui::Modal::new(egui::Id::new("settings")).show(&ctx, |ui| {
-                ui.set_width(460.0);
-                ui.label(bold("Settings").size(t.font_size * 1.3));
-                egui::ScrollArea::vertical().max_height(screen.height() - 160.0).show(ui, |ui| {
-                    ui.add_space(8.0);
-                    ui.label(bold("Accounts").color(t.muted).size(t.font_size * 0.8));
-                    let me = self.me_uuid();
-                    for a in self.accounts.accounts.clone() {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
-                            avatar_raw(ui, &mut self.images, &t, r, &a.name, a.avatar_url.as_deref(), &a.uuid, None);
-                            ui.label(if a.uuid == me { bold(&a.name) } else { RichText::new(&a.name) });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if a.uuid == me {
-                                    ui.label(RichText::new("in use").color(t.muted).size(12.0));
-                                } else {
-                                    if ui.small_button("Sign out").clicked() {
-                                        remove = Some(a.uuid.clone());
-                                    }
-                                    if ui.small_button("Switch").clicked() {
-                                        switch_to = Some(a.uuid.clone());
-                                    }
-                                }
-                            });
-                        });
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button("＋ Add an account").clicked() {
-                            self.add_account();
-                        }
-                        if ui.button("Edit my profile").clicked() {
-                            self.settings_open = false;
-                            self.edit_profile();
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(bold("Appearance").color(t.muted).size(t.font_size * 0.8));
-                    let before = self.prefs.clone();
-                    egui::ComboBox::from_label("Theme")
-                        .selected_text(match self.prefs.appearance.as_str() {
-                            "glass" => "Glass (dark)",
-                            "light" => "Light",
-                            "dark" => "Dark",
-                            _ => "My Jace Social theme",
-                        })
-                        .show_ui(ui, |ui| {
-                            for (v, l) in [("account", "My Jace Social theme"), ("glass", "Glass (dark)"), ("light", "Light"), ("dark", "Dark")] {
-                                ui.selectable_value(&mut self.prefs.appearance, v.to_string(), l);
-                            }
-                        });
-                    ui.add(egui::Slider::new(&mut self.prefs.zoom, 0.7..=1.6).text("Zoom").step_by(0.05));
-                    let motion_label = |m: &str| match m {
-                        "on" => "On",
-                        "off" => "Off",
-                        _ => "Follow my account and computer",
-                    };
-                    egui::ComboBox::from_label("Animations").selected_text(motion_label(&self.prefs.motion)).show_ui(ui, |ui| {
-                        for m in ["", "on", "off"] {
-                            ui.selectable_value(&mut self.prefs.motion, m.to_string(), motion_label(m));
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(bold("Voice").color(t.muted).size(t.font_size * 0.8));
-                    let (mics, outs) = self.calls.devices();
-                    egui::ComboBox::from_label("Microphone")
-                        .selected_text(if self.prefs.mic.is_empty() { "Default".to_string() } else { short(&self.prefs.mic, 36) })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.prefs.mic, String::new(), "Default");
-                            for d in mics {
-                                ui.selectable_value(&mut self.prefs.mic, d.clone(), d);
-                            }
-                        });
-                    egui::ComboBox::from_label("Speakers")
-                        .selected_text(if self.prefs.speakers.is_empty() { "Default".to_string() } else { short(&self.prefs.speakers, 36) })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.prefs.speakers, String::new(), "Default");
-                            for d in outs {
-                                ui.selectable_value(&mut self.prefs.speakers, d.clone(), d);
-                            }
-                        });
-                    ui.add_space(8.0);
-                    ui.label(bold("This computer").color(t.muted).size(t.font_size * 0.8));
-                    let mut sal = self.start_at_login;
-                    if ui.checkbox(&mut sal, "Start Jace Social when I sign in to my computer").changed() {
-                        self.set_start_at_login(sal);
-                    }
-                    ui.checkbox(&mut self.prefs.close_to_tray, "Closing the window keeps Jace Social running in the tray");
-                    ui.checkbox(&mut self.prefs.notifications, "Show notifications for new messages");
-                    ui.label(RichText::new("Your account's notification settings (mentions only, muted chats, Do Not Disturb) apply too.").color(t.muted).size(12.0));
-                    ui.checkbox(&mut self.prefs.check_updates, "Look for updates");
-                    ui.horizontal(|ui| {
-                        if ui.button("Check for updates now").clicked() {
-                            self.check_for_update(true);
-                        }
-                        if self.update.is_some() && ui.button("Update and restart").clicked() {
-                            self.apply_update();
-                        }
-                    });
-                    if cfg!(any(target_os = "linux", windows)) {
-                        let r = ui.button("Open invite links in this app").on_hover_text("jacesocial:// links from invite pages (\"Open in the desktop app\") open here");
-                        if r.clicked() {
-                            self.register_links(true);
-                        }
-                    }
-                    ui.add_space(8.0);
-                    ui.label(bold("Account").color(t.muted).size(t.font_size * 0.8));
-                    if let Some(me) = &self.me {
-                        let handle = me.handle.as_deref().map(|h| format!(" (@{h})")).unwrap_or_default();
-                        ui.label(format!("Signed in as {}{handle}", me.shown_name()));
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button("More settings (website)").on_hover_text("Privacy, sounds, connections, bots, the Theme Store…").clicked() {
-                            desktop::open_url(&format!("{}/app", site()));
-                        }
-                        if ui.add(egui::Button::new(RichText::new("Sign out").color(t.red))).clicked() {
-                            self.sign_out();
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(format!("Jace Social for desktop (native) {}", env!("CARGO_PKG_VERSION"))).color(t.muted).size(12.0));
-                    if before.appearance != self.prefs.appearance
-                        || before.zoom != self.prefs.zoom
-                        || before.close_to_tray != self.prefs.close_to_tray
-                        || before.notifications != self.prefs.notifications
-                        || before.check_updates != self.prefs.check_updates
-                        || before.mic != self.prefs.mic
-                        || before.speakers != self.prefs.speakers
-                        || before.motion != self.prefs.motion
-                    {
-                        self.prefs.save();
-                        if before.mic != self.prefs.mic || before.speakers != self.prefs.speakers {
-                            self.calls.set_devices(&self.prefs.mic, &self.prefs.speakers);
-                        }
-                    }
-                });
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.add(egui::Button::new(bold("Done").color(t.on_accent)).fill(t.accent)).clicked() {
-                        ui.close();
-                    }
-                });
-            });
-            if modal.should_close() {
-                self.settings_open = false;
-            }
-            if let Some(u) = switch_to {
-                self.settings_open = false;
-                self.switch_account(&u);
-            }
-            if let Some(u) = remove {
-                self.accounts.remove(&u);
-                self.accounts.save();
-            }
-        }
+        self.settings_window(&ctx, screen);
         self.more_overlays(ui);
         if let Some((msg, at)) = &self.toast {
             // rises and fades in, fades out at the end (4 s)
@@ -1155,6 +908,16 @@ impl App {
             p.galley(r.center() - g.size() / 2.0, g, t.text.gamma_multiply(k));
         }
     }
+}
+
+/// The website's BotTag: "BOT" on blue, or "✓ OFFICIAL" on the accent for the Jace bot.
+pub fn bot_tag(ui: &mut egui::Ui, t: &Theme, official: bool) -> egui::Response {
+    let (text, bg, fg) = if official { ("✓ OFFICIAL", t.accent, t.on_accent) } else { ("BOT", t.blue, Color32::WHITE) };
+    let g = crate::fonts::bold_galley(ui.painter(), text.into(), 10.0, fg);
+    let (r, resp) = ui.allocate_exact_size(g.size() + vec2(10.0, 2.0), Sense::hover());
+    ui.painter().rect_filled(r, 4.0, bg);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, fg);
+    resp.on_hover_text(if official { "The official Jace Social bot" } else { "A bot" })
 }
 
 pub fn short(s: &str, n: usize) -> String {

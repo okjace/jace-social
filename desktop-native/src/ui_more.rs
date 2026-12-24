@@ -13,7 +13,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke,
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-#[derive(PartialEq, Clone, Copy, Debug)]
+#[derive(PartialEq, Eq, Hash, Clone, Copy, Debug)]
 pub enum ServerTab {
     Overview,
     Channels,
@@ -21,6 +21,10 @@ pub enum ServerTab {
     Members,
     Bans,
     Invite,
+    Onboarding,
+    Discovery,
+    Apps,
+    Bots,
 }
 
 pub struct ProfileForm {
@@ -39,6 +43,26 @@ pub struct ChannelEdit {
     pub name: String,
     pub topic: String,
     pub slowmode: String,
+    pub parent: String,
+    pub limit: u32,
+    /// Permissions: which role or member (type, id) is picked, and unsaved allow / deny bits
+    pub target: Option<(String, String)>,
+    pub draft: Option<(i64, i64)>,
+}
+
+impl ChannelEdit {
+    pub fn of(c: &Channel) -> ChannelEdit {
+        ChannelEdit {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            topic: c.topic.clone().unwrap_or_default(),
+            slowmode: c.slowmode.unwrap_or(0).to_string(),
+            parent: c.parent_id.clone().unwrap_or_default(),
+            limit: c.user_limit.unwrap_or(0),
+            target: None,
+            draft: None,
+        }
+    }
 }
 
 pub struct RoleEdit {
@@ -65,6 +89,16 @@ pub struct ServerForm {
     pub bans: Option<Vec<Ban>>,
     pub nickname: String,
     pub filter: String,
+    /// what a tab loaded (Discovery, Apps, Bots), and for which request
+    pub extra: Option<Value>,
+    pub extra_for: String,
+    pub onb: Option<Value>,
+    pub listing: Option<(String, Vec<String>)>,
+    pub app_cfg: std::collections::HashMap<String, String>,
+    pub bridge_key: Option<String>,
+    pub q: String,
+    pub mine_bots: Option<Vec<Value>>,
+    pub vanity: String,
 }
 
 pub type Confirmed = Box<dyn FnOnce(&mut App) + Send>;
@@ -77,6 +111,11 @@ pub enum Modal {
     Server(Box<ServerForm>),
     NewPost { forum: String, title: String, body: String, tags: HashSet<String>, files: Vec<PendingFile>, busy: bool },
     Confirm { title: String, text: String, button: String, then: Option<Confirmed> },
+    Report { about: Value, title: String, note: String, reason: String, details: String },
+    /// "Leaving Jace Social": where a link goes, before it opens (Settings -> Links & privacy)
+    Leaving { url: String, trust: bool },
+    /// "Show previews?" before sending a link or a picture (Settings -> Links & privacy)
+    Previews { has_link: bool, has_media: bool, links: bool, media: bool, remember: bool },
 }
 
 /// What an invite box holds: a code, or a whole link to one.
@@ -166,6 +205,15 @@ impl App {
             bans: None,
             nickname,
             filter: String::new(),
+            extra: None,
+            extra_for: String::new(),
+            onb: None,
+            listing: None,
+            app_cfg: Default::default(),
+            bridge_key: None,
+            q: String::new(),
+            mine_bots: None,
+            vanity: d.server.vanity.clone().unwrap_or_default(),
         })));
         if tab == ServerTab::Bans {
             self.load_bans(sid);
@@ -185,29 +233,9 @@ impl App {
     }
 
     /// After changing a server: load it again (and the server list for its name and icon).
-    fn server_changed(&mut self, sid: &str) {
+    pub(crate) fn server_changed(&mut self, sid: &str) {
         self.refresh_server(sid);
         self.refresh_servers();
-    }
-
-    pub fn copy_invite(&mut self, sid: &str) {
-        let code = self.details.get(sid).and_then(|d| d.server.vanity.clone().filter(|v| !v.is_empty()).or(d.server.invite_code.clone()));
-        match code {
-            Some(c) => {
-                self.ctx.copy_text(format!("{}/invite/{}", site(), c));
-                self.toast("Invite link copied");
-            }
-            None => {
-                let s = sid.to_string();
-                self.act("POST", format!("/servers/{}/invite", enc(sid)), None, move |app, v| {
-                    if let Some(c) = v["invite_code"].as_str() {
-                        app.ctx.copy_text(format!("{}/invite/{c}", site()));
-                        app.toast("Invite link copied");
-                    }
-                    app.refresh_server(&s);
-                });
-            }
-        }
     }
 
     pub fn leave_server(&mut self, sid: &str) {
@@ -324,7 +352,7 @@ impl App {
                             for l in links {
                                 let text = if l.label.is_empty() { l.url.clone() } else { l.label.clone() };
                                 if ui.link(text).on_hover_text(&l.url).clicked() {
-                                    desktop::open_url(&l.url);
+                                    self.open_link(&l.url);
                                 }
                             }
                         });
@@ -409,10 +437,25 @@ impl App {
                                 app.friend_action(move |api| api.remove_friend(&u));
                             });
                         }
+                        let muted = self.is_muted(&uuid);
+                        if ui.button(if muted { "🔔 Unmute" } else { "🔕 Mute" }).on_hover_text("No sounds or badges for their messages").clicked() {
+                            self.toggle_mute(&uuid);
+                        }
                         if ui.button("Copy ID").on_hover_text("For bots and support").clicked() {
                             ui.ctx().copy_text(uuid.clone());
                         }
+                        if uuid != crate::app::JACE_BOT && ui.add(egui::Button::new("🚩").frame(false)).on_hover_text("Report").clicked() {
+                            let name = p.shown_name().to_string();
+                            self.profile = None;
+                            self.report(json!({ "uuid": uuid }), format!("Report {name}"), format!("Jace Social's staff see this (not {name})."));
+                        }
                     });
+                    // Jace staff: what's on them, and mute or ban for a while or for good
+                    if self.me.as_ref().is_some_and(|m| m.jace_staff == Some(true)) && data.as_ref().is_some_and(|d| !d.is_you) {
+                        ui.add_space(8.0);
+                        let name = p.shown_name().to_string();
+                        self.moderation_panel(ui, &t, &uuid, &name);
+                    }
                 });
             });
         });
@@ -494,8 +537,10 @@ impl App {
         crate::motion::grow_modal(ctx, egui::Id::new("app-modal"));
         let resp = egui::Modal::new(egui::Id::new("app-modal")).show(ctx, |ui| {
             ui.set_width(match &m {
-                Modal::Server(_) => 640.0,
+                Modal::Server(_) => 860.0,
                 Modal::Confirm { .. } => 380.0,
+                Modal::Leaving { .. } => 440.0,
+                Modal::Previews { .. } => 440.0,
                 _ => 480.0,
             });
             match &mut m {
@@ -518,6 +563,75 @@ impl App {
                     });
                 }
                 Modal::EditProfile(f) => keep = self.edit_profile_ui(ui, &t, f),
+                Modal::Previews { has_link, has_media, links, media, remember } => {
+                    heading(ui, &t, "Show previews?");
+                    if *has_link {
+                        ui.checkbox(links, "Link preview");
+                        ui.label(RichText::new("The site's title, description and picture under your message").size(t.font_size * 0.8).color(t.muted));
+                    }
+                    if *has_media {
+                        ui.checkbox(media, "File preview");
+                        ui.label(RichText::new("Pictures and videos show in the chat (and sounds get a player) - off: just a file to download").size(t.font_size * 0.8).color(t.muted));
+                    }
+                    ui.add_space(4.0);
+                    ui.checkbox(remember, "Don't ask again (use these from now on - change it in Settings → Links & privacy)");
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                        if ui.add(crate::ui_settings::primary(&t, "Send")).clicked() {
+                            if *remember {
+                                let mut patch = json!({ "preview_ask": false });
+                                if *has_link {
+                                    patch["preview_links"] = json!(*links);
+                                }
+                                if *has_media {
+                                    patch["preview_files"] = json!(*media);
+                                }
+                                self.set_setting(patch);
+                            }
+                            if let Some(c) = self.open.as_ref().map(|t| t.key()).and_then(|k| self.chats.get_mut(&k)) {
+                                c.previews = Some((*links, *media));
+                            }
+                            keep = false;
+                            self.pending_send = true;
+                        }
+                    });
+                }
+                Modal::Leaving { url, trust } => {
+                    heading(ui, &t, "Leaving Jace Social");
+                    ui.label(RichText::new("This link goes to a website outside Jace Social. Only open it if you trust it.").color(t.muted));
+                    ui.add_space(6.0);
+                    egui::Frame::new().fill(t.glass_soft_fill()).stroke(Stroke::new(1.0, t.glass_line())).corner_radius(t.radius).inner_margin(10).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(egui::Label::new(RichText::new(url.as_str()).monospace()).wrap());
+                    });
+                    ui.add_space(6.0);
+                    let host = crate::links::host_of(url);
+                    ui.checkbox(trust, format!("Trust {host} from now on"));
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Go back").clicked() {
+                            keep = false;
+                        }
+                        if ui.add(crate::ui_settings::primary(&t, "Visit site")).clicked() {
+                            if *trust && !host.is_empty() {
+                                let mut list = self.me.as_ref().and_then(|m| m.settings.trusted_domains.clone()).unwrap_or_default();
+                                if !list.contains(&host) {
+                                    list.push(host.clone());
+                                }
+                                self.set_setting(json!({ "trusted_domains": list }));
+                            }
+                            crate::desktop::open_url(url);
+                            keep = false;
+                        }
+                    });
+                }
+                Modal::Report { about, title, note, reason, details } => {
+                    let (about, title, note) = (about.clone(), title.clone(), note.clone());
+                    keep = self.report_ui(ui, &t, &about, &title, &note, reason, details);
+                }
                 Modal::NewGroup { name, picked } => keep = self.new_group_ui(ui, &t, name, picked),
                 Modal::GroupSettings { id, name, add } => {
                     let id = id.clone();
@@ -541,9 +655,12 @@ impl App {
         if let Some(f) = self.pending_confirm.take() {
             f(self);
         }
+        if std::mem::take(&mut self.pending_send) {
+            self.send();
+        }
     }
 
-    fn edit_profile_ui(&mut self, ui: &mut egui::Ui, t: &Theme, f: &mut ProfileForm) -> bool {
+    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, t: &Theme, f: &mut ProfileForm) -> bool {
         heading(ui, t, "Edit profile");
         let me = self.me.clone().unwrap_or_default();
         ui.horizontal(|ui| {
@@ -876,32 +993,83 @@ impl App {
         let perms = d.perms.unwrap_or(0);
         let can = |p: i64| perm::has(perms, p) || d.owner;
         let sid = f.id.clone();
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-            icon_square(ui, self, r, &d.server.name, d.server.icon_url.as_deref());
-            ui.label(bold(&d.server.name).size(t.font_size * 1.3));
-        });
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            for (tab, l, ok) in [
-                (ServerTab::Overview, "Overview", true),
-                (ServerTab::Channels, "Channels", can(perm::MANAGE_CHANNELS)),
-                (ServerTab::Roles, "Roles", can(perm::MANAGE_ROLES)),
-                (ServerTab::Members, "Members", true),
-                (ServerTab::Bans, "Bans", can(perm::BAN)),
-                (ServerTab::Invite, "Invite", can(perm::INVITE)),
-            ] {
-                if ok && ui.selectable_label(f.tab == tab, l).clicked() {
-                    f.tab = tab;
-                    if tab == ServerTab::Bans && f.bans.is_none() {
-                        self.load_bans(&sid);
+        let mut keep = true;
+        // the website's Server settings: a list of sections on the left, the section on the right
+        let height = (ui.ctx().content_rect().height() - 140.0).clamp(380.0, 640.0);
+        let nav_w = 180.0;
+        let (full, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+        let nav_r = egui::Rect::from_min_size(full.min, vec2(nav_w, height));
+        let body_r = egui::Rect::from_min_max(egui::pos2(nav_r.max.x + 16.0, full.min.y), full.max);
+        ui.painter().vline(nav_r.max.x + 8.0, full.y_range(), Stroke::new(1.0, t.glass_line()));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(nav_r), |ui| {
+            egui::ScrollArea::vertical().id_salt("srv-nav").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                    icon_square(ui, self, r, &d.server.name, d.server.icon_url.as_deref());
+                    ui.label(bold(crate::ui::short(&d.server.name, 18)).size(t.font_size * 0.95));
+                });
+                ui.add_space(6.0);
+                for (tab, l, ok) in [
+                    (ServerTab::Overview, "Overview", true),
+                    (ServerTab::Channels, "Channels", can(perm::MANAGE_CHANNELS)),
+                    (ServerTab::Roles, "Roles", can(perm::MANAGE_ROLES)),
+                    (ServerTab::Members, "Members", true),
+                    (ServerTab::Invite, "Invites", can(perm::INVITE) || can(perm::MANAGE_SERVER)),
+                    (ServerTab::Onboarding, "Onboarding", can(perm::MANAGE_SERVER)),
+                    (ServerTab::Discovery, "Discovery", can(perm::MANAGE_SERVER)),
+                    (ServerTab::Apps, "Apps", can(perm::MANAGE_SERVER)),
+                    (ServerTab::Bans, "Bans", can(perm::BAN)),
+                    (ServerTab::Bots, "Bots", can(262144)),
+                ] {
+                    if ok && crate::ui_settings::side_item(ui, t, l, None, f.tab == tab).clicked() && f.tab != tab {
+                        f.tab = tab;
+                        f.extra_for.clear();
+                        if tab == ServerTab::Bans && f.bans.is_none() {
+                            self.load_bans(&sid);
+                        }
                     }
                 }
-            }
+                ui.add_space(8.0);
+                if can(perm::MANAGE_SERVER) && crate::ui_settings::side_item(ui, t, "📄 Export server file", None, false).on_hover_text("Save this server's roles, channels, rules and onboarding to a file (no members or messages)").clicked() {
+                    self.export_server(&sid, &d.server.name);
+                }
+                if d.owner {
+                    if crate::ui_settings::side_item(ui, t, "Delete server", Some(t.red), false).clicked() {
+                        let (s, n) = (sid.clone(), d.server.name.clone());
+                        self.ask(&format!("Delete {n} forever?"), "Every channel, message and role is deleted for everyone. This can't be undone.", "Delete server", move |app| {
+                            app.act("DELETE", format!("/servers/{}", enc(&s)), None, |app, _| {
+                                app.modal = None;
+                                app.view = View::Home;
+                                app.refresh_servers();
+                            });
+                        });
+                        keep = false;
+                    }
+                } else if crate::ui_settings::side_item(ui, t, "Leave server", Some(t.red), false).clicked() {
+                    self.leave_server(&sid);
+                    keep = false;
+                }
+            });
         });
-        ui.separator();
-        let mut keep = true;
-        egui::ScrollArea::vertical().max_height(480.0).auto_shrink([false, true]).show(ui, |ui| match f.tab {
+        let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(body_r).layout(egui::Layout::top_down(egui::Align::Min)));
+        let ui = &mut body_ui;
+        let heading_of = match f.tab {
+            ServerTab::Overview => Some("Overview"),
+            ServerTab::Channels => Some("Channels"),
+            ServerTab::Roles => Some("Roles"),
+            ServerTab::Members => Some("Members"),
+            ServerTab::Bans => Some("Bans"),
+            ServerTab::Invite => Some("Invites"),
+            _ => None,
+        };
+        if let Some(h) = heading_of {
+            crate::ui_settings::h2(ui, t, h);
+        }
+        egui::ScrollArea::vertical().id_salt(("srv-body", f.tab)).max_height(height - 44.0 - if heading_of.is_some() { 34.0 } else { 0.0 }).auto_shrink([false, false]).show(ui, |ui| match f.tab {
+            ServerTab::Onboarding => self.onboarding_tab(ui, t, f, &d),
+            ServerTab::Discovery => self.discovery_tab(ui, t, f, &d),
+            ServerTab::Apps => self.apps_tab(ui, t, f, &d),
+            ServerTab::Bots => self.bots_tab(ui, t, f, &d),
             ServerTab::Overview => {
                 let edit = can(perm::MANAGE_SERVER);
                 if d.owner || perm::has(perms, perm::ADMIN) {
@@ -1071,16 +1239,36 @@ impl App {
                 ui.add_space(8.0);
                 if ui.button("Make a new link").on_hover_text("The old code stops working").clicked() {
                     let s = sid.clone();
-                    self.act("POST", format!("/servers/{}/invite", enc(&sid)), None, move |app, _| app.refresh_server(&s));
+                    self.ask("Make a new link?", "The old one will stop working.", "New link", move |app| {
+                        app.act("POST", format!("/servers/{}/invite", enc(&s)), Some(json!({})), move |app, _| app.refresh_server(&s));
+                    });
                 }
+                ui.label(RichText::new("Opening the link shows a page where people choose the desktop app or the web.").size(t.font_size * 0.8).color(t.muted));
                 if d.server.invites_paused {
                     ui.label(RichText::new("Invites are paused: nobody new can join right now.").color(t.yellow));
                 }
                 if can(perm::MANAGE_SERVER) {
-                    let paused = d.server.invites_paused;
-                    if ui.button(if paused { "Let people join again" } else { "Pause invites" }).clicked() {
+                    ui.add_space(8.0);
+                    label(ui, t, "Custom link");
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{}/", site().trim_start_matches("https://"))).color(t.muted));
+                        let r = ui.add(egui::TextEdit::singleline(&mut f.vanity).hint_text("yourserver").char_limit(32).desired_width(180.0));
+                        if r.changed() {
+                            f.vanity = f.vanity.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+                        }
+                        if ui.add(primary(t, "Save")).clicked() {
+                            let s = sid.clone();
+                            self.act("PATCH", format!("/servers/{}", enc(&sid)), Some(json!({ "vanity": f.vanity })), move |app, _| {
+                                app.refresh_server(&s);
+                                app.toast("Saved");
+                            });
+                        }
+                    });
+                    ui.label(RichText::new("3-32 lowercase letters, numbers and dashes. It works like an invite that never changes.").size(t.font_size * 0.8).color(t.muted));
+                    let mut paused = d.server.invites_paused;
+                    if ui.checkbox(&mut paused, "Pause invites (nobody new can join for now)").changed() {
                         let s = sid.clone();
-                        self.act("PATCH", format!("/servers/{}", enc(&sid)), Some(json!({ "invites_paused": !paused })), move |app, _| app.refresh_server(&s));
+                        self.act("PATCH", format!("/servers/{}", enc(&sid)), Some(json!({ "invites_paused": paused })), move |app, _| app.refresh_server(&s));
                     }
                 }
             }
@@ -1156,7 +1344,7 @@ impl App {
                         });
                     }
                     if !editing && ui.button("Edit").clicked() {
-                        f.channel = Some(ChannelEdit { id: c.id.clone(), name: c.name.clone(), topic: c.topic.clone().unwrap_or_default(), slowmode: c.slowmode.unwrap_or(0).to_string() });
+                        f.channel = Some(ChannelEdit::of(&c));
                     }
                 });
             });
@@ -1168,14 +1356,40 @@ impl App {
                             ui.label("Name");
                             ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(220.0));
                         });
-                        if c.kind() != "category" {
+                        if c.kind() != "category" && c.kind() != "voice" {
                             ui.horizontal(|ui| {
                                 ui.label("Topic");
                                 ui.add(egui::TextEdit::singleline(&mut e.topic).desired_width(360.0));
                             });
+                        }
+                        if !matches!(c.kind(), "category" | "voice" | "stage" | "forum" | "media") {
                             ui.horizontal(|ui| {
-                                ui.label("Slowmode (seconds)");
-                                ui.add(egui::TextEdit::singleline(&mut e.slowmode).desired_width(60.0));
+                                ui.label("Slowmode (time between someone's messages)");
+                                let secs: u32 = e.slowmode.trim().parse().unwrap_or(0);
+                                let label = |v: u32| match v { 0 => "Off".to_string(), v if v < 60 => format!("{v} seconds"), v if v < 3600 => format!("{} minutes", v / 60), v => format!("{} hours", v / 3600) };
+                                egui::ComboBox::from_id_salt(("slow", &c.id)).selected_text(label(secs)).show_ui(ui, |ui| {
+                                    for v in [0u32, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600] {
+                                        if ui.selectable_label(secs == v, label(v)).clicked() {
+                                            e.slowmode = v.to_string();
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                        if c.kind() == "voice" {
+                            let none = e.limit == 0;
+                            ui.add(egui::Slider::new(&mut e.limit, 0..=8).text(if none { "User limit: none" } else { "User limit" }));
+                        }
+                        if c.kind() != "category" {
+                            let cats: Vec<&Channel> = d.channels.iter().filter(|x| x.kind() == "category").collect();
+                            ui.horizontal(|ui| {
+                                ui.label("Category");
+                                egui::ComboBox::from_id_salt(("parent", &c.id)).selected_text(cats.iter().find(|x| x.id == e.parent).map(|x| x.name.clone()).unwrap_or_else(|| "No category".into())).show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut e.parent, String::new(), "No category");
+                                    for x in &cats {
+                                        ui.selectable_value(&mut e.parent, x.id.clone(), &x.name);
+                                    }
+                                });
                             });
                         }
                         ui.horizontal(|ui| {
@@ -1184,6 +1398,8 @@ impl App {
                                 if c.kind() != "category" {
                                     body["topic"] = json!(e.topic.trim());
                                     body["slowmode"] = json!(e.slowmode.trim().parse::<u32>().unwrap_or(0));
+                                    body["user_limit"] = json!(e.limit);
+                                    body["parent_id"] = if e.parent.is_empty() { Value::Null } else { json!(e.parent) };
                                 }
                                 let s = sid.clone();
                                 self.act("PATCH", format!("/channels/{}", enc(&e.id)), Some(body), move |app, _| app.refresh_server(&s));
@@ -1193,6 +1409,11 @@ impl App {
                                 done = true;
                             }
                         });
+                        if perm::has(d.perms.unwrap_or(0), perm::MANAGE_ROLES) || d.owner {
+                            ui.add_space(6.0);
+                            ui.separator();
+                            self.channel_permissions(ui, t, e, &c, d);
+                        }
                     });
                 }
                 if done {
@@ -1625,7 +1846,8 @@ impl App {
         let on = !list.iter().any(|x| x == id);
         if on { list.push(id.to_string()) } else { list.retain(|x| x != id) }
         let list = list.clone();
-        self.act("PATCH", "/me", Some(json!({ "settings": { "muted": list } })), move |app, _| app.toast(if on { "Muted" } else { "Unmuted" }));
+        let name = self.name_of_place(id);
+        self.act("PATCH", "/me", Some(json!({ "settings": { "muted": list } })), move |app, _| app.toast(&if on { format!("Muted {name}") } else { format!("Unmuted {name}") }));
     }
 
     pub fn join_room(&mut self, channel: &str, server: Option<&str>, name: &str) {

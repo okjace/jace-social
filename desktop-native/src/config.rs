@@ -23,6 +23,12 @@ pub struct Prefs {
     pub motion: String,
     /// Where the app was when it last registered jacesocial:// links (registered again if it moves).
     pub links_for: String,
+    /// Server categories you folded up (like the website's, kept on this computer).
+    pub collapsed: Vec<String>,
+    /// The member list beside server channels and group chats (👥 in the chat's top bar).
+    pub show_members: bool,
+    /// Emoji you used lately (the picker shows them first).
+    pub recent_emoji: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -37,6 +43,9 @@ impl Default for Prefs {
             speakers: String::new(),
             motion: String::new(),
             links_for: String::new(),
+            collapsed: Vec::new(),
+            show_members: true,
+            recent_emoji: Vec::new(),
         }
     }
 }
