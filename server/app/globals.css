@@ -1192,3 +1192,7 @@ html[data-lite="1"] .tour-glow { filter: none; opacity: .25; }
 .onboard-full.official .art-done span { font-size: 64px; }
 .onboard-full .grad { background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 30%, var(--purple))); -webkit-background-clip: text; background-clip: text; color: transparent; }
 html[data-lite="1"] .onboard-full.official .tour-glow { display: none; }
+
+/* your own profile card: status buttons */
+.quick-status-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.quick-status-row .btn { display: inline-flex; align-items: center; }

@@ -28,9 +28,10 @@ type Err = (m: string) => void;
 // ---------------------------------------------------------------------------------
 type FullProfile = Person & { is_friend: boolean; is_you: boolean; can_message?: boolean; mutual_servers: { id: string; name: string; icon_url: string | null }[] };
 
-export function ProfileModal({ uuid, onClose, onMessage, onChanged, onError, detail, me }: {
+export function ProfileModal({ uuid, onClose, onMessage, onChanged, onError, detail, me, onMeSaved, onEditProfile }: {
   uuid: string; onClose: () => void; onMessage: (p: Person) => void; onChanged: () => void; onError: Err;
   detail?: ServerDetail | null; me?: Me;     // opened from a server: show their roles and what you can do
+  onMeSaved?: (m: Me) => void; onEditProfile?: () => void;   // your own profile: change your status, edit it
 }) {
   const [p, setP] = useState<FullProfile | null>(null);
   const [activity, setActivity] = useState(false);
@@ -64,6 +65,10 @@ export function ProfileModal({ uuid, onClose, onMessage, onChanged, onError, det
             {!p.online && p.last_seen && <span className="muted"> · last seen {since(p.last_seen)} ago</span>}
           </div>
         </div>
+        {p.is_you && me && onMeSaved && <QuickStatus me={me} onError={onError} onSaved={(m) => {
+          onMeSaved(m);
+          setP((x) => x && { ...x, status: m.status === "invisible" ? "offline" : m.status, custom_status: m.custom_status, status_emoji: m.status_emoji } as FullProfile);
+        }} />}
         <ActivityCard a={p.activity} />
         {p.bio && <div className="card"><div className="kind muted small" style={{ fontWeight: 800 }}>ABOUT ME</div><div style={{ whiteSpace: "pre-wrap" }}>{p.bio}</div></div>}
         {p.links.length > 0 && (
@@ -77,6 +82,9 @@ export function ProfileModal({ uuid, onClose, onMessage, onChanged, onError, det
           <div className="small muted">Servers you share: {p.mutual_servers.map((s) => s.name).join(", ")}</div>
         )}
       </div>
+      {p.is_you && onEditProfile && (
+        <div className="modal-foot"><span className="grow" /><button className="btn" onClick={onEditProfile}>✏ Edit profile</button></div>
+      )}
       {p.is_bot && (
         <div className="modal-foot">
           {(p.bot_owner === me?.uuid || (detail && member && has(detail.perms, P.MANAGE_SERVER))) && <button className="btn" onClick={() => setActivity(true)}>📜 See everything it does</button>}
@@ -720,6 +728,33 @@ function DesktopOptions({ d }: { d: DesktopBridge }) {
       {(msg || s.overlayError) && <span>{msg || s.overlayError}</span>}
     </div>
   );
+}
+
+/** On your own profile card: pick a status, set or clear a custom one. */
+function QuickStatus({ me, onSaved, onError }: { me: Me; onSaved: (m: Me) => void; onError: Err }) {
+  const [custom, setCustom] = useState(me.custom_status ?? "");
+  const [emoji, setEmoji] = useState(me.status_emoji ?? "");
+  async function set(body: Record<string, unknown>) {
+    try { onSaved(await api<Me>("/me", { method: "PATCH", body })); } catch (e) { onError((e as Error).message); }
+  }
+  return <div className="card quick-status">
+    <div className="kind muted small" style={{ fontWeight: 800 }}>STATUS</div>
+    <div className="quick-status-row">
+      {(["online", "idle", "dnd", "invisible"] as Status[]).map((s) => (
+        <button key={s} className={`btn small${me.status === s ? " primary" : ""}`} onClick={() => set({ status: s })} title={statusLabel[s]}>
+          <span className={`dot ${s}`} style={{ position: "static", display: "inline-block", width: 10, height: 10, border: 0, marginRight: 6 }} />{statusLabel[s]}
+        </button>
+      ))}
+    </div>
+    <div style={{ display: "grid", gridTemplateColumns: "52px 1fr auto", gap: 6, marginTop: 6 }}>
+      <input placeholder="😀" value={emoji} maxLength={16} onChange={(e) => setEmoji(e.target.value)} />
+      <input placeholder="Custom status: what's up?" value={custom} maxLength={80} onChange={(e) => setCustom(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") void set({ custom_status: custom, status_emoji: emoji }); }} />
+      {custom || emoji || !me.custom_status
+        ? <button className="btn primary small" onClick={() => set({ custom_status: custom || null, status_emoji: emoji || null })}>Set</button>
+        : <button className="btn small" onClick={() => set({ custom_status: null, status_emoji: null })}>Clear</button>}
+    </div>
+  </div>;
 }
 
 export function StatusEditor({ me, onSaved, onError }: { me: Me; onSaved: (m: Me) => void; onError: Err }) {

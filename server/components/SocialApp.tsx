@@ -33,7 +33,7 @@ import { playOnce, unlockSounds } from "@/lib/sounds";
 import { MobileUpdate } from "./MobileUpdate";
 import { NewVersion } from "./NewVersion";
 import { Announcements, BotTag, Broadcast, Docs, JACE_BOT, JaceInbox, JaceTabs, inboxPerson, type InboxEntry, type JaceTab } from "./JaceBot";
-import { AccountSwitcher, AddServerModal, NewGroupModal, ProfileModal, SettingsModal, StatusEditor, type SettingsTab } from "./Modals";
+import { AddServerModal, NewGroupModal, ProfileModal, SettingsModal, StatusEditor, type SettingsTab } from "./Modals";
 import { ServerOnboarding } from "./Onboarding";
 import { TourAfterSignIn, TourBeforeSignIn, tourAfterSignIn } from "./Tour";
 import { inviteLink, ServerSettings } from "./ServerSettings";
@@ -179,7 +179,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
   const [typing, setTyping] = useState<Record<string, Record<string, { name: string; until: number }>>>({});
   const [pins, setPins] = useState(false);
   const [showMembers, setShowMembers] = useState(true);
-  const [menu, setMenu] = useState<"account" | "server" | null>(null);
+  const [menu, setMenu] = useState<"server" | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(COLLAPSED) ?? "[]"); } catch { return []; } });
   const [groupCall, setGroupCall] = useState<Record<string, number>>({});
   // Poly+ (Polyfrost's friends and chat), linked in the desktop app (components/PolyPlus.tsx)
@@ -689,24 +689,13 @@ function Main({ me, setMe, signOut, inviteCode }: {
           else go({ kind: "group", id: room.channelId });
         }} />
         <div className="me-panel">
-          <span onClick={() => setMenu(menu === "account" ? null : "account")} style={{ cursor: "pointer" }} title="Switch accounts">
+          <span onClick={() => setProfile(me.uuid)} style={{ cursor: "pointer" }} title="Your profile">
             <Avatar p={me} size={34} status={me.status === "invisible" ? "offline" : me.status} /></span>
-          <div className="who" onClick={() => setModal({ kind: "status" })} title="Set status">
+          <div className="who" onClick={() => setProfile(me.uuid)} title="Your profile">
             <b>{me.name}<BotTag p={me} style={{ marginLeft: 6 }} /></b>
             <span>{me.custom_status ? `${me.status_emoji ?? ""} ${me.custom_status}` : statusLabel[me.status]}</span>
           </div>
           <button className="icon-btn" title="Settings" onClick={() => setModal({ kind: "settings" })}>⚙</button>
-          {menu === "account" && (
-            <div className="menu account-menu" onMouseLeave={() => setMenu(null)}>
-              <AccountSwitcher me={me} compact />
-              <hr />
-              <button onClick={() => { setMenu(null); setModal({ kind: "status" }); }}>🟢 Set status</button>
-              <button onClick={() => { setMenu(null); setModal({ kind: "settings" }); }}>⚙ Settings</button>
-              {!me.is_bot && <button onClick={() => { setMenu(null); setTour(true); }}>👋 Welcome tour</button>}
-              {settings.developer && <button onClick={() => { setMenu(null); void navigator.clipboard?.writeText(me.uuid); }}># Copy my ID</button>}
-              <button style={{ color: "var(--red)" }} onClick={signOut}>Sign out</button>
-            </div>
-          )}
         </div>
       </aside>
 
@@ -809,7 +798,8 @@ function Main({ me, setMe, signOut, inviteCode }: {
       )}
 
       {profile && <ProfileModal uuid={profile} onClose={() => setProfile(null)} onError={err}
-        detail={view.kind === "server" ? detail : null} me={me}
+        detail={view.kind === "server" ? detail : null} me={me} onMeSaved={setMe}
+        onEditProfile={() => { setProfile(null); setModal({ kind: "settings", tab: "profile" }); }}
         onMessage={(p) => { setExtraPeople((x) => ({ ...x, [p.uuid]: p })); go({ kind: "dm", uuid: p.uuid }); }} onChanged={() => { void loadFriends(); if (detail) void loadDetail(detail.server.id); }} />}
       {modal?.kind === "settings" && <SettingsModal me={me} initialTab={modal.tab} onClose={() => setModal(null)} onSaved={setMe} onSignOut={signOut} onError={err}
         onWelcome={() => { setModal(null); setTour(true); }} />}
