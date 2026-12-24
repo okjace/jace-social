@@ -1,6 +1,6 @@
 [package]
 name = "jace-social"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Jace Social for the desktop: native, GPU-drawn, no web view"
 license-file = "../LICENSE"

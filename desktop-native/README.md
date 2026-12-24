@@ -102,6 +102,38 @@ message layouts are cached and only the visible rows are painted.
 - **One app at a time**: starting it again, or a link, brings the running app forward (and hands
   it the link) over a local socket on 127.0.0.1 that only answers whoever knows a secret in a file
   only you can read.
+- **Everything else from the website** (0.3.0):
+  - **Settings** laid out like the website's, with every tab: profile (and your Minecraft cape),
+    status, appearance (themes, accent, background picture with see-through panels, your own CSS,
+    text size, compact mode, pictures on or off, link previews, 24-hour time, Enter to send), voice,
+    **sounds** (the website's built-in ringtones and message sounds, your own uploads, the shared
+    library, when to play them), notifications (and everything you muted), links and privacy (who
+    can message you, a public profile, the "Leaving Jace Social" warning with trusted sites, the
+    "Show previews?" question), accounts (switch, add, link Jace and Minecraft, Jace messages,
+    delete), **your bots** (make one, its token, code, picture, Public, On), developer mode, and
+    this computer.
+  - **Mute anything**: right-click a chat, channel, group or server (or a member) to mute or unmute
+    it, mark it read, open its settings, report it, or copy its id (developer mode). Muted ones are
+    dimmed, show no badges and make no sound.
+  - **The sidebar** like the website's: Find people, Poly+, Appeals and Reports (Jace staff), the
+    Jace bot, "Not friends", "typing…", folding categories (kept on this computer), the server
+    banner and menu (invite, settings, rules, create channel or category, mute, report, leave), and
+    a hover ⚙ / ＋ on channels and categories for people who manage them.
+  - **Discover** (🧭 on the rail): servers, bots, apps and themes, with tags and search, joining,
+    adding bots and apps to your servers, reporting, and staff verify / feature / remove.
+  - **Theme Store**: use, try on, remix, publish, unpublish and delete themes; the **Theme editor**
+    changes every colour, the glass, glows, corners, sizes, the font (Google Fonts are fetched and
+    cached) and the layout while the whole app shows it.
+  - **Messages**: right-click menu, report, copy id, the full emoji picker (recently used first) in
+    the message box and for reactions, compact mode, the moderation "you're muted" note.
+  - **Server settings** with the website's sections: Onboarding (rules, welcome, questions that
+    give roles), Discovery, Apps (Minecraft Server Status and Chat Bridge), Bots, a custom invite
+    link, pausing invites, exporting the server file, deleting or leaving; channel settings with
+    category, slowmode, user limit and **permissions** (private channels, each role's or member's
+    allow / deny).
+  - **Pages**: Find people, Poly+ (chats and friends), the Jace bot's Announcements and Docs and
+    "Talk to a person", and for Jace staff Reports, Appeals and Broadcast, plus mute / ban on
+    profiles.
 - **Fonts**: the computer's own UI font (Segoe UI, San Francisco, Inter / Noto Sans / DejaVu), plus
   the OS font fallback for emoji (in colour) and other scripts. Nothing is bundled.
 
@@ -215,6 +247,12 @@ version, add a changelog section and push.
 | `src/live.rs` | Supabase Realtime (Phoenix) client |
 | `src/theme.rs` | Themes and the glass backdrop |
 | `src/ui_more.rs` | Profiles, pins, server and group settings, new servers, forums, onboarding, the call bar and stage |
+| `src/ui_settings.rs` | Settings, like the website's (every tab) |
+| `src/ui_side.rs` | The sidebar, right-click menus (mute and the rest), reports, staff moderation, channel permissions |
+| `src/ui_pages.rs` | Discover, Theme Store and editor, Find people, Poly+, Reports, Appeals, Broadcast, the Jace bot's tabs |
+| `src/ui_server_more.rs` | Server settings: Onboarding, Discovery, Apps, Bots, export |
+| `src/sounds.rs` | Ringtones and message sounds (the website's built-in ones, and files) |
+| `src/fonts.rs`, `src/emoji_picker.rs` | Fonts (and themes' Google Fonts), the emoji picker |
 | `src/calls.rs` | Calls and voice rooms: signalling and WebRTC connections |
 | `src/media.rs` | Sound (cpal, Opus, mixing), video (OpenH264), SDP tags |
 | `src/capture.rs` | Screen capture (portal + PipeWire on Linux, xcap elsewhere) |
