@@ -171,7 +171,25 @@ function Main({ me, setMe, signOut, inviteCode }: {
   const [onboardingFor, setOnboardingFor] = useState<string | null>(null);
   const [reload, setReload] = useState(0);              // bump to reload the open chat
   const [profile, setProfile] = useState<string | null>(null);
-  const [modal, setModal] = useState<ModalState>(inviteCode ? { kind: "server" } : null);
+  // an invite link (after picking the desktop app or the browser): join straight away; the Join box only if that fails
+  const [modal, setModal] = useState<ModalState>(null);
+  const joinedInvite = useRef(false);
+  useEffect(() => {
+    if (!inviteCode || joinedInvite.current) return;
+    joinedInvite.current = true;
+    const code = inviteCode.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() ?? "";
+    (async () => {
+      try {
+        const r = await api<{ server: { id: string } }>(`/invites/${encodeURIComponent(code)}`, { body: {} });
+        history.replaceState(null, "", "/app");
+        await loadServers();
+        await openServer(r.server.id);
+      } catch (e) {
+        err((e as Error).message);
+        setModal({ kind: "server" });
+      }
+    })();
+  }, [inviteCode]); // eslint-disable-line react-hooks/exhaustive-deps
   // the welcome tour (components/Tour.tsx): after every sign-in, for new accounts, and from the menu
   const [tour, setTour] = useState(() => !me.is_bot && (tourAfterSignIn() || !me.onboarded));
   const [toast, setToast] = useState("");
