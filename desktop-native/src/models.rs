@@ -520,6 +520,8 @@ pub struct ServerInfo {
     pub system_channel: Option<String>,
     pub invites_paused: bool,
     pub onboarding: Vec<OnboardingQuestion>,
+    /// {message, channels: [{id, description, emoji}]}
+    pub welcome: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -535,6 +537,7 @@ pub struct OnboardingQuestion {
 pub struct OnboardingOption {
     pub label: String,
     pub emoji: Option<String>,
+    pub role_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

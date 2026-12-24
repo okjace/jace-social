@@ -63,6 +63,12 @@ m.FIXTURES["/themes"] = {"staff": False, "themes": [
      "published": True, "verified": False, "removed": False, "installs": 3, "mine": True, "updated_at": m.at(50),
      "author": {"uuid": m.ME, "name": "jace_deb", "avatar_url": None}},
 ]}
+m.FIXTURES[f"/servers/{m.SID}/discovery"] = {"listing": {"discovery": "listed", "discovery_summary": "The official Jace server - news, help and friends.",
+                                                       "discovery_tags": ["minecraft", "community"], "verified": True, "featured": False, "official": False}}
+m.FIXTURES[f"/servers/{m.SID}/apps"] = {"apps": [{"app": "minecraft-status", "config": {"address": "play.example.net", "channel_id": None}, "created_at": m.at(3000)},
+                                                 {"app": "minecraft-bridge", "config": {"channel_id": m.GENERAL, "has_key": True}, "created_at": m.at(2000)}]}
+m.FIXTURES["/bots/directory"] = {"bots": [{"uuid": "e1" * 16, "name": "DiceBot", "avatar_url": None, "is_bot": True, "bio": "Roll dice and flip coins", "official": False},
+                                          {"uuid": m.BOT, "name": "Jace", "avatar_url": None, "is_bot": True, "bio": "The official Jace bot", "official": True}]}
 m.FIXTURES["/reports"] = {"open": 1, "people": {m.ALEX: {"uuid": m.ALEX, "name": "Alex", "display_name": None, "handle": "alex", "avatar_url": None},
                                                 m.STEVE: {"uuid": m.STEVE, "name": "Steve", "display_name": None, "handle": None, "avatar_url": None}},
                           "reports": [{"id": 1, "kind": None, "reporter": m.ALEX, "target": m.STEVE, "scope": "c", "message_id": 2, "channel_id": m.GENERAL,

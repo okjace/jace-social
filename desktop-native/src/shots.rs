@@ -100,8 +100,12 @@ impl App {
                     self.show_pins(c);
                 } else if step == "newserver" {
                     self.modal = Some(crate::ui_more::Modal::NewServer { join: false, name: String::new(), code: String::new(), preview: None, busy: false });
-                } else if let Some(sid) = step.strip_prefix("serversettings:") {
-                    self.server_settings(sid, crate::ui_more::ServerTab::Roles);
+                } else if let Some(rest) = step.strip_prefix("serversettings:") {
+                    // serversettings:<server> or serversettings:<tab>@<server>
+                    use crate::ui_more::ServerTab::*;
+                    let (tab, sid) = rest.split_once('@').unwrap_or(("roles", rest));
+                    let tab = match tab { "overview" => Overview, "channels" => Channels, "members" => Members, "invites" => Invite, "onboarding" => Onboarding, "discovery" => Discovery, "apps" => Apps, "bans" => Bans, "bots" => Bots, _ => Roles };
+                    self.server_settings(sid, tab);
                 } else if step == "editprofile" {
                     self.edit_profile();
                 } else if let Some(rest) = step.strip_prefix("layout:") {
