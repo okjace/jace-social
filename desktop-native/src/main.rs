@@ -24,6 +24,7 @@ mod secrets;
 mod shots;
 mod theme;
 mod ui;
+mod ui_call;
 mod ui_chat;
 mod ui_more;
 mod ui_pages;

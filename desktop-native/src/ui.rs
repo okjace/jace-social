@@ -685,6 +685,9 @@ impl App {
                         return;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if self.call_is_here(&target) && icon_btn(ui, &t, "📺", false).on_hover_text("Open the call (everyone big)").clicked() {
+                            self.open_call_view();
+                        }
                         if p.is_bot != Some(true) && self.friends.friends.iter().any(|f| f.uuid == *u) {
                             let busy = self.calls.dm_peer().is_some();
                             if ui.add_enabled_ui(!busy, |ui| icon_btn(ui, &t, "📞", false)).inner.on_hover_text("Voice call").clicked() {
@@ -713,6 +716,9 @@ impl App {
                             }
                             if icon_btn(ui, &t, "📌", false).on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(&g.id);
+                            }
+                            if self.call_is_here(&target) && icon_btn(ui, &t, "📺", false).on_hover_text("Open the call (everyone big)").clicked() {
+                                self.open_call_view();
                             }
                             let here = self.calls.room_channel().as_deref() == Some(g.id.as_str());
                             if !here && icon_btn(ui, &t, "📞", false).on_hover_text("Start or join the group call").clicked() {
@@ -743,6 +749,9 @@ impl App {
                         let slow = ch.as_ref().and_then(|x| x.slowmode).unwrap_or(0);
                         let ch_name = ch.as_ref().map(|x| x.name.clone()).unwrap_or_default();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.call_is_here(&target) && icon_btn(ui, &t, "📺", false).on_hover_text("Open the call (everyone big)").clicked() {
+                                self.open_call_view();
+                            }
                             if icon_btn(ui, &t, "🚩", false).on_hover_text("Report this channel").clicked() {
                                 self.report(serde_json::json!({ "kind": "channel", "channel_id": c }), format!("Report #{ch_name}"), "Jace Social's staff see this.".into());
                             }

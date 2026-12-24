@@ -507,7 +507,14 @@ impl App {
                         let rect = Rect::from_min_size(origin + vec2(0.0, y), vec2(width, h));
                         // a message that just came slides up 10 px and fades in
                         let p = chat.arrived.get(&m.id).map_or(1.0, |at| crate::motion::since(ui.ctx(), *at, crate::motion::NORMAL));
-                        if p < 1.0 {
+                        if m.id < 0 {
+                            // still sending: dimmed until the server has it
+                            let r = rect.translate(vec2(0.0, (1.0 - p) * 10.0));
+                            ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                                ui.multiply_opacity(0.55 * p);
+                                paint_row(ui, &theme, &mut self.images, l, m, r, &tools, &mut actions);
+                            });
+                        } else if p < 1.0 {
                             let r = rect.translate(vec2(0.0, (1.0 - p) * 10.0));
                             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                                 ui.multiply_opacity(p);
@@ -535,6 +542,12 @@ impl App {
 
     fn row_action(&mut self, ctx: &egui::Context, t: &Target, a: RowAction) {
         let key = t.key();
+        // a message still sending has no id yet: wait for it
+        if let RowAction::Report(id, _) | RowAction::CopyId(id) | RowAction::Edit(id) | RowAction::Pin(id) | RowAction::Reply(id) | RowAction::React(id, _) | RowAction::Delete(id) = &a {
+            if *id < 0 {
+                return;
+            }
+        }
         match a {
             RowAction::Reply(id) => {
                 if let Some(c) = self.chats.get_mut(&key) {

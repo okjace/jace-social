@@ -246,6 +246,7 @@ version, add a changelog section and push.
 | `src/api.rs`, `src/models.rs` | The API (`docs/api.md`) and its shapes (`server/lib/client.ts`) |
 | `src/live.rs` | Supabase Realtime (Phoenix) client |
 | `src/theme.rs` | Themes and the glass backdrop |
+| `src/ui_call.rs` | The Call tab: the call or voice / stage channel over the whole window |
 | `src/ui_more.rs` | Profiles, pins, server and group settings, new servers, forums, onboarding, the call bar and stage |
 | `src/ui_settings.rs` | Settings, like the website's (every tab) |
 | `src/ui_side.rs` | The sidebar, right-click menus (mute and the rest), reports, staff moderation, channel permissions |

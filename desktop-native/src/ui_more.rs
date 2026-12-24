@@ -1893,7 +1893,11 @@ impl App {
         ui.scope_builder(egui::UiBuilder::new().max_rect(r.shrink2(vec2(10.0, 6.0))), |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(bold(&title).color(color).size(t.font_size * 0.85));
+                    let on = self.page == Some(crate::app::Page::Call) && self.open.is_none();
+                    let tr = ui.add(egui::Label::new(bold(&title).color(color).size(t.font_size * 0.85)).sense(Sense::click()));
+                    if tr.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Open the call").clicked() && !on {
+                        self.open_call_view();
+                    }
                     let sub = ui.add(egui::Label::new(RichText::new(short(&sub, 22)).color(t.muted).size(t.font_size * 0.78)).sense(Sense::click()));
                     if let Some(rm) = &room {
                         if sub.on_hover_text("Open the channel").clicked() {
@@ -1913,9 +1917,15 @@ impl App {
                 });
             });
             ui.horizontal(|ui| {
+                // the buttons share the bar's width
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().button_padding = vec2(4.0, 4.0);
+                let in_call = dm.as_ref().is_some_and(|d| d.phase == crate::calls::Phase::InCall);
+                let n = 3.0 + if room.is_some() { 1.0 } else { 0.0 } + if in_call || room.as_ref().is_some_and(|r| r.can_stream && !r.connecting) { 1.0 } else { 0.0 };
+                let bw = ((ui.available_width() - 6.0 * (n - 1.0)) / n).floor().clamp(26.0, 44.0);
                 let b = |ui: &mut egui::Ui, icon: &str, on: bool, tip: &str| {
                     let fill = if on { alpha(t.red, 0.35) } else { t.glass_soft_fill() };
-                    ui.add(egui::Button::new(RichText::new(icon).size(15.0)).fill(fill).corner_radius(8.0).min_size(vec2(34.0, 28.0))).on_hover_text(tip).clicked()
+                    ui.add(egui::Button::new(RichText::new(icon).size(15.0)).fill(fill).corner_radius(8.0).min_size(vec2(bw, 28.0))).on_hover_text(tip).clicked()
                 };
                 let ringing = dm.as_ref().is_some_and(|d| d.phase == crate::calls::Phase::Ringing);
                 if ringing {
@@ -1938,7 +1948,11 @@ impl App {
                 if can_share && b(ui, "🖥", sharing, if sharing { "Stop sharing your screen" } else { "Share your screen" }) {
                     self.calls.share(!sharing);
                 }
-                let hang = egui::Button::new(RichText::new("📞").size(15.0).color(Color32::WHITE)).fill(t.red).corner_radius(8.0).min_size(vec2(40.0, 28.0));
+                let on = self.page == Some(crate::app::Page::Call) && self.open.is_none();
+                if b(ui, "📺", false, if on { "Back to the chat" } else { "Open the call (everyone big)" }) {
+                    if on { self.page = None } else { self.open_call_view() }
+                }
+                let hang = egui::Button::new(RichText::new("📞").size(15.0).color(Color32::WHITE)).fill(t.red).corner_radius(8.0).min_size(vec2(bw, 28.0));
                 if ui.add(hang).on_hover_text(if room.is_some() { "Leave" } else { "Hang up" }).clicked() {
                     if room.is_some() { self.calls.leave() } else { self.calls.hang_up() }
                 }
@@ -1949,6 +1963,9 @@ impl App {
     /// The people in the call (and shared screens) above the chat, while you're in one that
     /// this chat or channel belongs to.
     pub fn call_stage_height(&self, r: Rect) -> f32 {
+        if self.page == Some(crate::app::Page::Call) && self.open.is_none() {
+            return 0.0;
+        }
         let v = self.calls.view.lock();
         let here = match (&v.dm, &v.room, &self.open) {
             (Some(d), _, Some(crate::models::Target::Direct(u))) => d.peer == *u && d.phase == crate::calls::Phase::InCall,
@@ -2049,7 +2066,7 @@ impl App {
         }
     }
 
-    fn paint_screen(&mut self, ui: &mut egui::Ui, key: &str, s: &crate::calls::Screen, r: Rect, big: bool) {
+    pub(crate) fn paint_screen(&mut self, ui: &mut egui::Ui, key: &str, s: &crate::calls::Screen, r: Rect, big: bool) {
         let t = self.theme.clone();
         let tex = match self.screen_tex.get_mut(key) {
             Some((seq, tex)) if *seq == s.frame.seq => tex.clone(),
