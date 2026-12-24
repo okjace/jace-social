@@ -299,7 +299,7 @@ impl App {
             (View::Home, Some(Target::Channel(c)), _) => self.groups.iter().any(|gr| gr.id == *c),
             _ => false,
         };
-        let show_right = layout != "focus" && t.layout != "focus" && screen.width() > 980.0 && has_right;
+        let show_right = layout != "focus" && t.layout != "focus" && screen.width() > 980.0 && has_right && self.prefs.show_members;
         let side_w = if screen.width() < 700.0 { 200.0 } else { t.side_w };
         let right_w = t.right_w;
         // rail along the top or bottom (dock, top), or a column
@@ -535,37 +535,72 @@ impl App {
 
     fn members_panel(&mut self, ui: &mut egui::Ui) {
         let t = self.theme.clone();
-        let members: Vec<Person> = match (&self.view, &self.open) {
-            (View::Server(sid), _) => self.details.get(sid).map(|d| d.members.clone()).unwrap_or_default(),
-            (View::Home, Some(Target::Channel(c))) => self.groups.iter().find(|g| g.id == *c).map(|g| g.members.clone()).unwrap_or_default(),
-            _ => vec![],
+        let (members, owner, roles): (Vec<Person>, Option<String>, Vec<Role>) = match (&self.view, &self.open) {
+            (View::Server(sid), _) => self.details.get(sid).map(|d| (d.members.clone(), d.server.owner.clone(), d.roles.clone())).unwrap_or_default(),
+            (View::Home, Some(Target::Channel(c))) => self.groups.iter().find(|g| g.id == *c).map(|g| (g.members.clone(), g.owner.clone(), vec![])).unwrap_or_default(),
+            _ => (vec![], None, vec![]),
         };
-        let (mut online, mut offline): (Vec<Person>, Vec<Person>) = members.into_iter().partition(|p| p.presence() != "offline");
-        online.sort_by_key(|p| p.shown_name().to_lowercase());
-        offline.sort_by_key(|p| p.shown_name().to_lowercase());
+        // the website's member list: hoisted roles first (online people in them), then Online, then Offline
+        let mut hoisted: Vec<&Role> = roles.iter().filter(|r| r.hoist == Some(true) && r.is_default != Some(true)).collect();
+        hoisted.sort_by_key(|r| -r.position);
+        let group_of = |m: &Person| -> String {
+            if m.presence() == "offline" {
+                return "offline".into();
+            }
+            hoisted.iter().find(|r| m.roles.as_ref().is_some_and(|mine| mine.contains(&r.id))).map(|r| r.id.clone()).unwrap_or_else(|| "online".into())
+        };
+        let mut sections: Vec<(String, String)> = hoisted.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+        sections.push(("online".into(), "Online".into()));
+        sections.push(("offline".into(), "Offline".into()));
+        let mut menu: Vec<(egui::Response, Person)> = vec![];
         egui::ScrollArea::vertical().id_salt("members").auto_shrink(false).show(ui, |ui| {
-            for (label, list) in [("Online", online), ("Offline", offline)] {
+            for (key, title) in sections {
+                let mut list: Vec<&Person> = members.iter().filter(|m| group_of(m) == key).collect();
                 if list.is_empty() {
                     continue;
                 }
-                section_label(ui, &t, &format!("{label} — {}", list.len()));
+                list.sort_by_key(|p| p.shown_name().to_lowercase());
+                section_label(ui, &t, &format!("{title} — {}", list.len()));
                 for p in list {
                     let (r, resp) = list_row(ui, &t, 40.0, false, ("mem", &p.uuid));
                     if !ui.is_rect_visible(r) {
                         continue;
                     }
+                    let mut painter = ui.painter().clone();
+                    painter.set_opacity(if p.presence() == "offline" { 0.55 } else { 1.0 });
                     let ar = Rect::from_min_size(r.min + vec2(6.0, 4.0), vec2(32.0, 32.0));
                     avatar_raw(ui, &mut self.images, &t, ar, p.shown_name(), p.avatar_url.as_deref(), &p.uuid, Some(p.presence()));
-                    let col = self.role_color_for(&p).unwrap_or(if p.presence() == "offline" { t.muted } else { t.text });
-                    ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 13.0), Align2::LEFT_CENTER, short(p.shown_name(), 22), FontId::proportional(t.font_size * 0.9), col);
-                    let sub = if p.is_bot == Some(true) { "Bot".to_string() } else { p.short_activity() };
-                    ui.painter().text(pos2(ar.max.x + 10.0, r.min.y + 29.0), Align2::LEFT_CENTER, short(&sub, 26), FontId::proportional(t.font_size * 0.7), t.muted);
-                    if resp.on_hover_text("Profile").clicked() {
+                    let col = self.role_color_for(p).unwrap_or(t.text);
+                    let g = painter.layout_no_wrap(short(p.shown_name(), 20), FontId::proportional(t.font_size * 0.9), col);
+                    let mut x = ar.max.x + 10.0 + g.size().x;
+                    painter.galley(pos2(ar.max.x + 10.0, r.min.y + 13.0 - g.size().y / 2.0), g, col);
+                    if p.is_bot == Some(true) {
+                        let official = p.uuid == crate::app::JACE_BOT;
+                        let label = if official { "✓ OFFICIAL" } else { "BOT" };
+                        let tg = painter.layout_no_wrap(label.into(), FontId::proportional(9.5), Color32::WHITE);
+                        let tr = Rect::from_min_size(pos2(x + 5.0, r.min.y + 6.0), tg.size() + vec2(8.0, 3.0));
+                        painter.rect_filled(tr, 4.0, if official { t.accent } else { t.blue });
+                        painter.galley(tr.min + vec2(4.0, 1.5), tg, Color32::WHITE);
+                        x = tr.max.x;
+                    }
+                    if owner.as_deref() == Some(p.uuid.as_str()) {
+                        painter.text(pos2(x + 5.0, r.min.y + 13.0), Align2::LEFT_CENTER, "👑", FontId::proportional(11.0), t.yellow);
+                    }
+                    let sub = if p.is_bot == Some(true) { p.bio.clone().unwrap_or_else(|| "Bot".into()) } else { p.short_activity() };
+                    painter.text(pos2(ar.max.x + 10.0, r.min.y + 29.0), Align2::LEFT_CENTER, short(&sub, 26), FontId::proportional(t.font_size * 0.7), t.muted);
+                    let resp = resp.on_hover_text(if owner.as_deref() == Some(p.uuid.as_str()) { "Owner - profile" } else { "Profile" });
+                    if resp.clicked() {
                         self.open_profile(&p.uuid);
                     }
+                    menu.push((resp, p.clone()));
                 }
             }
         });
+        for (resp, p) in menu {
+            if p.uuid != self.me_uuid() {
+                self.place_menu(&resp, crate::ui_side::Place::Person(p));
+            }
+        }
     }
 
     fn role_color_for(&self, p: &Person) -> Option<Color32> {
@@ -667,6 +702,14 @@ impl App {
                             if ui.button("⚙").on_hover_text("Group settings").clicked() {
                                 self.modal = Some(crate::ui_more::Modal::GroupSettings { id: g.id.clone(), name: g.name.clone(), add: Default::default() });
                             }
+                            if ui.button("🚩").on_hover_text("Report this group chat").clicked() {
+                                self.report(serde_json::json!({ "kind": "group", "channel_id": g.id }), format!("Report the group chat \"{}\"", g.name), "Jace Social's staff see this.".into());
+                            }
+                            let on = self.prefs.show_members;
+                            if ui.selectable_label(on, "👥").on_hover_text("Members").clicked() {
+                                self.prefs.show_members = !on;
+                                self.prefs.save();
+                            }
                             if ui.button("📌").on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(&g.id);
                             }
@@ -689,16 +732,29 @@ impl App {
                         });
                     } else {
                         let ch = self.details.values().flat_map(|d| d.channels.iter()).find(|ch| ch.id == *c).cloned();
-                        if let Some(ch) = ch {
+                        if let Some(ch) = &ch {
                             ui.label(RichText::new(if ch.kind() == "announcement" { "📢" } else { "#" }).color(t.muted).size(t.font_size * 1.2));
                             ui.label(bold(&ch.name).size(t.font_size * 1.05));
                             if let Some(topic) = ch.topic.as_deref().filter(|s| !s.is_empty()) {
                                 ui.label(RichText::new(short(topic, 80)).color(t.muted).size(t.font_size * 0.8)).on_hover_text(topic);
                             }
                         }
+                        let slow = ch.as_ref().and_then(|x| x.slowmode).unwrap_or(0);
+                        let ch_name = ch.as_ref().map(|x| x.name.clone()).unwrap_or_default();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("🚩").on_hover_text("Report this channel").clicked() {
+                                self.report(serde_json::json!({ "kind": "channel", "channel_id": c }), format!("Report #{ch_name}"), "Jace Social's staff see this.".into());
+                            }
+                            let on = self.prefs.show_members;
+                            if ui.selectable_label(on, "👥").on_hover_text("Members").clicked() {
+                                self.prefs.show_members = !on;
+                                self.prefs.save();
+                            }
                             if ui.button("📌").on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(c);
+                            }
+                            if slow > 0 {
+                                ui.label(RichText::new(format!("🐢 {slow}s")).color(t.muted).size(t.font_size * 0.8)).on_hover_text("Slowmode");
                             }
                         });
                     }

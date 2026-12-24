@@ -258,11 +258,14 @@ pub struct Attachment {
     pub width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
+    /// sent as a file to download, without a preview in the chat (Settings -> Links & privacy)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_preview: Option<bool>,
 }
 
 impl Attachment {
     pub fn is_image(&self) -> bool {
-        self.mime.starts_with("image/")
+        self.mime.starts_with("image/") && self.no_preview != Some(true)
     }
 }
 

@@ -186,8 +186,11 @@ impl Api {
         Ok(page)
     }
 
-    pub fn send(&self, t: &Target, body: &str, reply_to: Option<i64>, attachments: &[Attachment]) -> Res<Message> {
+    pub fn send(&self, t: &Target, body: &str, reply_to: Option<i64>, attachments: &[Attachment], no_embed: bool) -> Res<Message> {
         let mut fields = json!({ "body": body });
+        if no_embed {
+            fields["no_embed"] = json!(true);
+        }
         if let Some(r) = reply_to {
             fields["reply_to"] = json!(r);
         }
@@ -327,6 +330,7 @@ impl Api {
                         size,
                         width: dims.map(|d| d.0),
                         height: dims.map(|d| d.1),
+                        no_preview: None,
                     });
                 }
                 Err(code) => {

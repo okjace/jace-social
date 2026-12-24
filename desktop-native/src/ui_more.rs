@@ -114,6 +114,8 @@ pub enum Modal {
     Report { about: Value, title: String, note: String, reason: String, details: String },
     /// "Leaving Jace Social": where a link goes, before it opens (Settings -> Links & privacy)
     Leaving { url: String, trust: bool },
+    /// "Show previews?" before sending a link or a picture (Settings -> Links & privacy)
+    Previews { has_link: bool, has_media: bool, links: bool, media: bool, remember: bool },
 }
 
 /// What an invite box holds: a code, or a whole link to one.
@@ -538,6 +540,7 @@ impl App {
                 Modal::Server(_) => 860.0,
                 Modal::Confirm { .. } => 380.0,
                 Modal::Leaving { .. } => 440.0,
+                Modal::Previews { .. } => 440.0,
                 _ => 480.0,
             });
             match &mut m {
@@ -560,6 +563,42 @@ impl App {
                     });
                 }
                 Modal::EditProfile(f) => keep = self.edit_profile_ui(ui, &t, f),
+                Modal::Previews { has_link, has_media, links, media, remember } => {
+                    heading(ui, &t, "Show previews?");
+                    if *has_link {
+                        ui.checkbox(links, "Link preview");
+                        ui.label(RichText::new("The site's title, description and picture under your message").size(t.font_size * 0.8).color(t.muted));
+                    }
+                    if *has_media {
+                        ui.checkbox(media, "File preview");
+                        ui.label(RichText::new("Pictures and videos show in the chat (and sounds get a player) - off: just a file to download").size(t.font_size * 0.8).color(t.muted));
+                    }
+                    ui.add_space(4.0);
+                    ui.checkbox(remember, "Don't ask again (use these from now on - change it in Settings → Links & privacy)");
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                        if ui.add(crate::ui_settings::primary(&t, "Send")).clicked() {
+                            if *remember {
+                                let mut patch = json!({ "preview_ask": false });
+                                if *has_link {
+                                    patch["preview_links"] = json!(*links);
+                                }
+                                if *has_media {
+                                    patch["preview_files"] = json!(*media);
+                                }
+                                self.set_setting(patch);
+                            }
+                            if let Some(c) = self.open.as_ref().map(|t| t.key()).and_then(|k| self.chats.get_mut(&k)) {
+                                c.previews = Some((*links, *media));
+                            }
+                            keep = false;
+                            self.pending_send = true;
+                        }
+                    });
+                }
                 Modal::Leaving { url, trust } => {
                     heading(ui, &t, "Leaving Jace Social");
                     ui.label(RichText::new("This link goes to a website outside Jace Social. Only open it if you trust it.").color(t.muted));
@@ -615,6 +654,9 @@ impl App {
         }
         if let Some(f) = self.pending_confirm.take() {
             f(self);
+        }
+        if std::mem::take(&mut self.pending_send) {
+            self.send();
         }
     }
 

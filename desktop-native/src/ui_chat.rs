@@ -316,7 +316,8 @@ impl App {
             }
         }
         // link previews: a card with the site and title
-        for e in m.embeds.iter().flatten().take(3) {
+        let show_embeds = self.me.as_ref().is_none_or(|me| me.settings.show_embeds != Some(false));
+        for e in m.embeds.iter().flatten().filter(|_| show_embeds).take(3) {
             let Some(title) = e.title.as_deref().filter(|s| !s.is_empty()) else { continue };
             let mut job = egui::text::LayoutJob::default();
             job.wrap.max_width = max_w - 28.0;
@@ -399,7 +400,8 @@ impl App {
         };
         let compact = self.me.as_ref().is_some_and(|m| m.settings.compact == Some(true));
         let show_avatars = self.me.as_ref().is_none_or(|m| m.settings.show_avatars != Some(false));
-        let extra = self.details.len() as u64 + self.people.len() as u64 + if compact { 1 << 40 } else { 0 };
+        let embeds_off = self.me.as_ref().is_some_and(|me| me.settings.show_embeds == Some(false));
+        let extra = self.details.len() as u64 + self.people.len() as u64 + if compact { 1 << 40 } else { 0 } + if embeds_off { 1 << 41 } else { 0 };
         let mut heights = Vec::with_capacity(msgs.len());
         let mut fresh: Vec<(i64, RowLayout)> = vec![];
         {
@@ -470,7 +472,8 @@ impl App {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
         let developer = self.developer();
-        let tools = Tools { me: &me, developer, compact, show_avatars, can_react, can_pin, can_manage, highlight };
+        let recent = self.prefs.recent_emoji.clone();
+        let tools = Tools { me: &me, developer, compact, show_avatars, recent: &recent, can_react, can_pin, can_manage, highlight };
         let out = scroll.show_viewport(ui, |ui, vp| {
             ui.set_min_height(total);
             ui.set_min_width(width);
@@ -539,7 +542,13 @@ impl App {
                 }
                 ctx.memory_mut(|m| m.request_focus(composer_id(&key)));
             }
-            RowAction::React(id, e) => self.react(t, id, &e),
+            RowAction::React(id, e) => {
+                if !QUICK.contains(&e.as_str()) {
+                    crate::emoji_picker::remember(&mut self.prefs.recent_emoji, &e);
+                    self.prefs.save();
+                }
+                self.react(t, id, &e);
+            }
             RowAction::Copy(text) => ctx.copy_text(text),
             RowAction::Delete(id) => {
                 let t2 = t.clone();
@@ -738,7 +747,7 @@ impl App {
                         i.events.iter().any(|e| matches!(e, egui::Event::Paste(s) if s.is_empty()) || matches!(e, egui::Event::Key { key: egui::Key::V, pressed: true, modifiers, .. } if modifiers.command))
                     });
                 }
-                let w = ui.available_width() - 70.0;
+                let w = ui.available_width() - 110.0;
                 let te = egui::TextEdit::multiline(&mut chat.draft)
                     .id(id)
                     .hint_text(if can_send { placeholder.as_str() } else { muted_note.as_str() })
@@ -758,6 +767,18 @@ impl App {
                         cancel_edit = true;
                     }
                 }
+                // 😀 the emoji picker (recently used first); the emoji goes in at the end
+                let eb = ui.add_enabled(can_send, egui::Button::new(egui::RichText::new("😀").size(18.0)).frame(false).min_size(vec2(32.0, 32.0))).on_hover_text("Emoji");
+                egui::Popup::menu(&eb).id(egui::Id::new(("emoji-picker", &key))).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    let mut tab: usize = ui.ctx().data(|d| d.get_temp(egui::Id::new("emoji-tab"))).unwrap_or(0);
+                    if let Some(e) = crate::emoji_picker::picker(ui, &theme, &self.prefs.recent_emoji, &mut tab) {
+                        chat.draft.push_str(&e);
+                        crate::emoji_picker::remember(&mut self.prefs.recent_emoji, &e);
+                        self.prefs.save();
+                        ui.ctx().memory_mut(|m| m.request_focus(id));
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("emoji-tab"), tab));
+                });
                 let label = if chat.sending { "…" } else if chat.editing.is_some() { "Save" } else { "Send" };
                 let send_btn = egui::Button::new(crate::fonts::bold(label).color(theme.on_accent)).fill(theme.accent).corner_radius(10.0).min_size(vec2(58.0, 32.0));
                 if ui.add_enabled(can_send && !chat.sending, send_btn).clicked() {
@@ -857,6 +878,7 @@ pub struct Tools<'a> {
     developer: bool,
     compact: bool,
     show_avatars: bool,
+    recent: &'a [String],
     can_react: bool,
     can_pin: bool,
     can_manage: bool,
@@ -891,7 +913,7 @@ fn paint_row(
     tools: &Tools,
     actions: &mut Vec<RowAction>,
 ) {
-    let (me, can_react) = (tools.me, tools.can_react);
+    let (me, can_react, recent) = (tools.me, tools.can_react, tools.recent);
     let o = rect.min.to_vec2();
     let row_rect = Rect::from_min_max(pos2(rect.min.x, rect.min.y + l.top - 2.0), rect.max);
     let id = ui.id().with(("msg", m.id));
@@ -1151,7 +1173,7 @@ fn paint_row(
             if tip == "React" {
                 egui::Popup::menu(&r).id(id.with("react")).show(|ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.set_max_width(200.0);
+                        ui.set_max_width(300.0);
                         for e in QUICK {
                             if ui.add(egui::Button::new(egui::RichText::new(e).size(18.0)).frame(false)).clicked() {
                                 actions.push(RowAction::React(m.id, e.to_string()));
@@ -1159,6 +1181,13 @@ fn paint_row(
                             }
                         }
                     });
+                    ui.separator();
+                    let mut tab: usize = ui.ctx().data(|d| d.get_temp(egui::Id::new("emoji-tab"))).unwrap_or(0);
+                    if let Some(e) = crate::emoji_picker::picker(ui, t, recent, &mut tab) {
+                        actions.push(RowAction::React(m.id, e));
+                        ui.close();
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("emoji-tab"), tab));
                 });
             }
             x += 30.0;

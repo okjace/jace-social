@@ -11,6 +11,7 @@ mod media;
 mod app;
 mod config;
 mod desktop;
+mod emoji_picker;
 mod fonts;
 mod images;
 mod links;

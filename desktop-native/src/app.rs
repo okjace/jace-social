@@ -130,6 +130,8 @@ pub struct Chat {
     pub reply_to: Option<i64>,
     pub files: Vec<PendingFile>,
     pub sending: bool,
+    /// the answer to "Show previews?" for the message being sent: (link previews, file previews)
+    pub previews: Option<(bool, bool)>,
     pub last_typing: Option<Instant>,
     pub revealed: HashSet<i64>,
     pub perms: Option<i64>,
@@ -175,6 +177,7 @@ impl Chat {
             reply_to: None,
             files: vec![],
             sending: false,
+            previews: None,
             last_typing: None,
             revealed: HashSet::new(),
             perms: None,
@@ -283,6 +286,8 @@ pub struct App {
     pub screen_tex: HashMap<String, (u64, egui::TextureHandle)>,
     pub calls: crate::calls::Calls,
     pub pending_confirm: Option<crate::ui_more::Confirmed>,
+    /// send the message box once the "Show previews?" box closes
+    pub pending_send: bool,
     /// an invite link that came before you were signed in (joined once you are)
     pub pending_invite: Option<String>,
     /// the computer asks for less motion
@@ -414,6 +419,7 @@ impl App {
             screen_tex: HashMap::new(),
             calls,
             pending_confirm: None,
+            pending_send: false,
             onboarding: HashMap::new(),
             pending_invite: None,
             os_reduce_motion: false,
@@ -1133,7 +1139,20 @@ impl App {
                 return;
             }
         }
+        // a link or a picture/video/sound in it: ask whether to show previews (Settings -> Links & privacy)
+        let s = self.me.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        let has_link = body.split_whitespace().any(|w| (w.starts_with("http://") || w.starts_with("https://")) && w.contains('.'));
+        let previewable = |m: &str| m.starts_with("image/") || m.starts_with("video/") || m.starts_with("audio/");
+        let has_media = self.chats[&key].files.iter().any(|f| previewable(&f.mime));
         let chat = self.chats.get_mut(&key).unwrap();
+        let (links, media) = match chat.previews.take() {
+            Some(choice) => choice,
+            None if s.preview_ask != Some(false) && (has_link || has_media) => {
+                self.modal = Some(crate::ui_more::Modal::Previews { has_link, has_media, links: s.preview_links != Some(false), media: s.preview_files != Some(false), remember: false });
+                return;
+            }
+            None => (s.preview_links != Some(false), s.preview_files != Some(false)),
+        };
         chat.sending = true;
         let reply = chat.reply_to;
         let files = chat.files.clone();
@@ -1141,11 +1160,16 @@ impl App {
             let mut atts = vec![];
             for f in files {
                 match api.upload(&f.name, &f.mime, (*f.data).clone(), f.dims) {
-                    Ok(a) => atts.push(a),
+                    Ok(mut a) => {
+                        if !media && previewable(&a.mime) {
+                            a.no_preview = Some(true);
+                        }
+                        atts.push(a)
+                    }
                     Err(e) => return Some(Msg::Sent { key, result: Err(e) }),
                 }
             }
-            Some(Msg::Sent { key, result: api.send(&t, &body, reply, &atts) })
+            Some(Msg::Sent { key, result: api.send(&t, &body, reply, &atts, !links) })
         });
     }
 
