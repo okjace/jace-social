@@ -37,10 +37,12 @@ struct ServerView: View {
     var body: some View {
         let muted = store.me?.prefs.muted ?? []
         List {
-            if let e = error { Text(e).foregroundStyle(JaceColor.red) }
+            if let e = error { Text(e).foregroundStyle(JaceColor.red).rowBg() }
             if let d = detail {
-                if let about = d.server.description, !about.isEmpty {
-                    Text(about).foregroundStyle(JaceColor.muted).rowBg()
+                Section {
+                    ServerHeader(server: d.server, members: d.members.count, online: d.members.filter(\.online).count)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(channelLayout(d.channels)) { group in
                     Section {
@@ -62,10 +64,11 @@ struct ServerView: View {
                     }
                 }
             } else if error == nil {
-                Text("Loading…").foregroundStyle(JaceColor.muted)
+                HStack { ProgressView(); Text("Loading…").foregroundStyle(JaceColor.muted) }.rowBg()
             }
         }
         .jaceList()
+        .jaceSoftEdges()
         .navigationTitle(detail?.server.name ?? title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -120,7 +123,10 @@ struct ServerView: View {
         let inVoice = (d.voice ?? []).filter { $0.channel_id == c.id }.compactMap { v in d.members.first { $0.uuid == v.uuid } }
         let row = VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Image(systemName: channelIcon(c.type)).foregroundStyle(JaceColor.muted).frame(width: 20)
+                Image(systemName: channelIcon(c.type)).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(here ? JaceColor.onGreen : unread > 0 ? JaceColor.text : JaceColor.muted)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(here ? AnyShapeStyle(JaceColor.green) : AnyShapeStyle(Color.primary.opacity(0.07))))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(c.name).fontWeight(unread > 0 || here ? .bold : .regular)
                         .foregroundStyle(here ? JaceColor.green : unread > 0 || c.type == "voice" ? JaceColor.text : JaceColor.muted)
@@ -131,7 +137,7 @@ struct ServerView: View {
                 if unread > 0 { UnreadBadge(n: unread) }
             }
             ForEach(inVoice) { p in
-                HStack(spacing: 8) { Avatar(person: p, size: 24); Text(p.shownName).font(.subheadline) }.padding(.leading, 30)
+                HStack(spacing: 8) { Avatar(person: p, size: 24); Text(p.shownName).font(.subheadline) }.padding(.leading, 40)
             }
         }
         SwiftUI.Group {
@@ -164,5 +170,53 @@ struct ServerView: View {
             if d.onboarded == false { onboarding = true }
         } catch let e as ApiError where e.status == 401 { store.session.expired() }
         catch { self.error = error.localizedDescription }
+    }
+}
+
+/// The top of a server: its banner (or a glow in its colour), icon, name, description and who's online.
+struct ServerHeader: View {
+    let server: ServerInfo
+    let members: Int
+    let online: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                AsyncImage(url: server.banner_url.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: {
+                    LinearGradient(colors: [hex(server.accent_color, JaceColor.green).opacity(0.9), JaceColor.purple.opacity(0.7)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                .frame(height: 96).frame(maxWidth: .infinity).clipped()
+                IconPic(name: server.name, url: server.icon_url, size: 64)
+                    .padding(4).background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.thinMaterial))
+                    .offset(x: 14, y: 34)
+            }
+            .padding(.bottom, 38)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(server.name).font(.title2.bold())
+                HStack(spacing: 12) {
+                    Label("\(online) online", systemImage: "circle.fill").labelStyle(DotLabel(color: JaceColor.green))
+                    Label("\(members) members", systemImage: "circle.fill").labelStyle(DotLabel(color: JaceColor.gray))
+                }
+                .font(.footnote).foregroundStyle(JaceColor.muted)
+                if let about = server.description, !about.isEmpty {
+                    Text(about).font(.subheadline).foregroundStyle(JaceColor.muted).padding(.top, 2)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 16)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .jaceGlassCard(26)
+    }
+}
+
+/// "● 3 online"
+struct DotLabel: LabelStyle {
+    let color: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            configuration.title
+        }
     }
 }

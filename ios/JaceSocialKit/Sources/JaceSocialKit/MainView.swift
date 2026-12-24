@@ -27,20 +27,31 @@ struct MainView: View {
                 NavigationStack(path: $router.paths[2]) { YouView().navigationDestination(for: Route.self) { screen($0) } }
                     .tabItem { Label("You", systemImage: "person.crop.circle") }.tag(2)
             }
-            VStack(spacing: 6) {
-                if store.calls.info.state != "idle" && !callShown {
-                    ActiveBar(text: "📞 \(store.calls.info.state == "in-call" ? "In a call with" : "Calling") \(store.calls.info.peerName)") { callShown = true }
-                }
-                if let room = store.voice.state.channelId, !room.isEmpty {
-                    ActiveBar(text: "🔊 In \(store.voice.state.channelName)") { router.go(.voice) }
-                }
-                if let t = store.toast {
-                    Text(t).font(.subheadline).padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(JaceColor.panel, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(JaceColor.text)
-                        .shadow(radius: 6).onTapGesture { store.toast = nil }
+            // floating over the tab bar: an ongoing call or voice room, and short messages
+            GlassGroup(spacing: 8) {
+                VStack(spacing: 8) {
+                    if store.calls.info.state != "idle" && !callShown {
+                        ActiveBar(icon: "phone.fill", text: "\(store.calls.info.state == "in-call" ? "In a call with" : "Calling") \(store.calls.info.peerName)") { callShown = true }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if let room = store.voice.state.channelId, !room.isEmpty {
+                        ActiveBar(icon: "speaker.wave.2.fill", text: "In \(store.voice.state.channelName)") { router.go(.voice) }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if let t = store.toast {
+                        Text(t).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .foregroundStyle(JaceColor.text)
+                            .jaceGlassCapsule(interactive: true)
+                            .onTapGesture { store.toast = nil }
+                            .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    }
                 }
             }
-            .padding(.bottom, 56)
+            .padding(.bottom, Self.tabBarClearance)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: store.toast)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: store.calls.info.state)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: store.voice.state.channelId)
         }
         .id(lookKey)
         .environmentObject(store)
@@ -78,7 +89,7 @@ struct MainView: View {
             if let l = links { openLink(l) }
             // test builds: -jaceOpen dm:<uuid>:<title>, ch:<id>:<title> or server:<id>:<name> opens that (CI screenshots)
             #if DEBUG
-            if let open = UserDefaults.standard.string(forKey: "jaceOpen") {
+            if store.session.host.allowsTestArguments, let open = UserDefaults.standard.string(forKey: "jaceOpen") {
                 let parts = open.split(separator: ":", maxSplits: 2).map(String.init)
                 if parts.count == 3 {
                     switch parts[0] {
@@ -96,6 +107,12 @@ struct MainView: View {
         }
         .onOpenURL { openLink($0.absoluteString) }
         .onDisappear { store.stop() }
+    }
+
+    /// Room for the tab bar under the floating bars (iOS 26's floating tab bar is taller).
+    static var tabBarClearance: CGFloat {
+        if #available(iOS 26.0, *) { return 70 }
+        return 58
     }
 
     private func host(_ u: URL) -> String { (u.host ?? "").lowercased().replacingOccurrences(of: "www.", with: "") }
@@ -138,17 +155,57 @@ struct MainView: View {
     }
 }
 
-/// A thin bar: an ongoing call or voice room.
+/// A floating glass bar: an ongoing call or voice room. Tap to go back to it.
 struct ActiveBar: View {
+    let icon: String
     let text: String
     let tap: () -> Void
+    @State private var pulse = false
     var body: some View {
         Button(action: tap) {
-            HStack { Text(text).bold().lineLimit(1); Spacer(); Text("Open") }
-                .foregroundStyle(JaceColor.onGreen).padding(.horizontal, 16).padding(.vertical, 10)
-                .background(JaceColor.green, in: RoundedRectangle(cornerRadius: 12))
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .foregroundStyle(JaceColor.onGreen)
+                    .frame(width: 30, height: 30)
+                    .background(JaceColor.green, in: Circle())
+                    .scaleEffect(pulse ? 1.08 : 1)
+                    .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulse)
+                Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(JaceColor.text)
+                Spacer(minLength: 8)
+                Text("Open").font(.subheadline.weight(.semibold)).foregroundStyle(JaceColor.green)
+            }
+            .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+            .contentShape(Capsule())
         }
-        .padding(.horizontal, 12)
+        .buttonStyle(.plain)
+        .jaceGlassCapsule(tint: JaceColor.green.opacity(0.18), interactive: true)
+        .padding(.horizontal, 14)
+        .onAppear { DispatchQueue.main.async { pulse = true } }
+    }
+}
+
+/// Friends who are online now, as a row of avatars (tap one to message them).
+struct OnlineStrip: View {
+    let people: [Person]
+    @EnvironmentObject var router: Router
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 14) {
+                ForEach(people) { p in
+                    Button { router.go(.chat(.direct(p.uuid), p.shownName)) } label: {
+                        VStack(spacing: 6) {
+                            Avatar(person: p, size: 54)
+                                .padding(3)
+                                .overlay(Circle().stroke(LinearGradient(colors: [JaceColor.green, JaceColor.purple], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
+                            Text(p.shownName).font(.caption2).lineLimit(1).foregroundStyle(JaceColor.text).frame(width: 64)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Message \(p.shownName)")
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+        }
     }
 }
 
@@ -162,11 +219,19 @@ struct ChatsView: View {
     var body: some View {
         let muted = store.me?.prefs.muted ?? []
         List {
-            if let e = store.error { Text(e).foregroundStyle(JaceColor.red) }
+            if let e = store.error { Text(e).foregroundStyle(JaceColor.red).rowBg() }
+            let online = (store.friends?.friends ?? []).filter(\.online)
+            if !online.isEmpty {
+                Section {
+                    OnlineStrip(people: online.sorted { $0.shownName.lowercased() < $1.shownName.lowercased() })
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                } header: { Text("Online now") }
+            }
             // Poly+ chats (Polyfrost's), linked in the desktop app: PolyPlusViews.swift
             NavigationLink(value: Route.polyplus) {
                 HStack(spacing: 12) {
-                    Text("P+").bold().foregroundStyle(JaceColor.green).frame(width: 44, height: 44).background(JaceColor.panel, in: Circle())
+                    Text("P+").bold().foregroundStyle(JaceColor.green).frame(width: 44, height: 44).jaceGlass(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Poly+").fontWeight(.semibold)
                         Text("Your Poly+ friends and chats").font(.footnote).foregroundStyle(JaceColor.muted)
@@ -244,10 +309,12 @@ struct ChatsView: View {
                     }
                 }
             } else {
-                Text("Loading…").foregroundStyle(JaceColor.muted)
+                HStack { ProgressView(); Text("Loading…").foregroundStyle(JaceColor.muted) }.rowBg()
             }
         }
         .jaceList()
+        .jaceSoftEdges()
+        .animation(.jaceSmooth, value: store.friends?.friends.map(\.uuid))
         .navigationTitle("Chats")
         .refreshable { await store.refreshAll() }
         .toolbar {
@@ -352,28 +419,76 @@ struct UnreadBadge: View {
     }
 }
 
-/// Your servers; tap one to open it, or add one.
+/// Your servers as glass cards; tap one to open it, or add one.
 struct ServersView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+
     var body: some View {
-        List {
-            if store.servers.isEmpty { Text("You're not in any servers yet. Tap Add to make one or join one with an invite.").foregroundStyle(JaceColor.muted) }
-            ForEach(store.servers) { s in
-                NavigationLink(value: Route.server(s.id, s.name)) {
-                    HStack(spacing: 12) {
-                        IconPic(name: s.name, url: s.icon_url)
-                        Text(s.name).fontWeight(.semibold)
-                        Spacer()
-                        if s.unread > 0 { UnreadBadge(n: s.unread) }
-                    }
+        ScrollView {
+            if let e = store.error { Text(e).font(.footnote).foregroundStyle(JaceColor.red).padding(.horizontal) }
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(store.servers) { s in
+                    NavigationLink(value: Route.server(s.id, s.name)) { ServerCard(server: s) }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button { router.go(.serverSettings(s.id)) } label: { Label("Server settings", systemImage: "gear") }
+                        }
                 }
-                .rowBg()
+                Button { router.go(.addServer("")) } label: {
+                    VStack(spacing: 10) {
+                        Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(JaceColor.green)
+                            .frame(width: 52, height: 52).jaceGlass(Circle())
+                        Text(store.servers.isEmpty ? "Make or join a server" : "Add a server").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(JaceColor.text).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 150)
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(JaceColor.muted.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [6, 5])))
+                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16)
+            .animation(.jaceSmooth, value: store.servers)
+            if store.servers.isEmpty {
+                Text("Servers are communities with channels, voice rooms and roles. Make one, or join one with an invite.")
+                    .font(.footnote).foregroundStyle(JaceColor.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
             }
         }
-        .jaceList()
+        .background(JaceBackdrop())
+        .jaceSoftEdges()
         .navigationTitle("Servers")
         .refreshable { await store.refreshServers() }
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add") { router.go(.addServer("")) } } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { router.go(.addServer("")) } label: { Image(systemName: "plus") }.accessibilityLabel("Add a server")
+            }
+        }
+    }
+}
+
+/// One server: its icon, name and unread count on a glass card.
+struct ServerCard: View {
+    let server: ServerItem
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                IconPic(name: server.name, url: server.icon_url, size: 54)
+                    .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+                Spacer(minLength: 4)
+                if server.unread > 0 { UnreadBadge(n: server.unread) }
+            }
+            Spacer(minLength: 0)
+            Text(server.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading).foregroundStyle(JaceColor.text)
+            Text(server.unread > 0 ? "\(server.unread) new message\(server.unread == 1 ? "" : "s")" : "No new messages")
+                .font(.caption).foregroundStyle(server.unread > 0 ? JaceColor.green : JaceColor.muted)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .jaceGlassCard(24, interactive: true)
+        .accessibilityElement(children: .combine)
     }
 }

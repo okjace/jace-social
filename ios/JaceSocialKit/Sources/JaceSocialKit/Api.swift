@@ -29,7 +29,7 @@ final class Api {
         var req = URLRequest(url: URL(string: Api.base.absoluteString + path)!)
         req.httpMethod = method
         req.timeoutInterval = 30
-        req.setValue("JaceSocialiOS/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?")", forHTTPHeaderField: "User-Agent")
+        req.setValue(JaceSocialHost.current.userAgent, forHTTPHeaderField: "User-Agent")
         if let t = token() { req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
         if method != "GET" && (method != "DELETE" || body != nil) {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -169,7 +169,7 @@ final class Api {
     func removeAvatar() async throws { _ = try await call("DELETE", "/me/avatar") }
     func setBanner(_ d: Data, type: String) async throws { try await callRaw("/me/banner", d, type: type) }
     func removeBanner() async throws { _ = try await call("DELETE", "/me/banner") }
-    func presence() async { _ = try? await call("POST", "/presence", body: ["activity": ["type": "app", "app": "jace-social-mobile"]]) }
+    func presence() async { _ = try? await call("POST", "/presence", body: ["activity": ["type": "app", "app": JaceSocialHost.current.presenceApp]]) }
     func offline() async { _ = try? await call("POST", "/presence", body: ["activity": NSNull(), "offline": true, "app": true]) }
     func linkJace() async throws -> JaceStart { try await post("/link/jace") }
     func unlinkJace() async throws { _ = try await call("DELETE", "/link/jace") }

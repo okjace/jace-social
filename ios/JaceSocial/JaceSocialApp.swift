@@ -1,19 +1,13 @@
+import JaceSocialKit
 import SwiftUI
 
+/// Jace Social for iPhone: all of it is in the JaceSocialKit package (ios/JaceSocialKit, shared with
+/// Jace for iPhone); this app only starts it.
 @main
 struct JaceSocialApp: App {
-    @StateObject private var session = Session()
-
     var body: some Scene {
         WindowGroup {
-            SwiftUI.Group {
-                if session.token == nil {
-                    SignInView().preferredColorScheme(.dark).tint(JaceColor.green)
-                } else {
-                    MainView(session: session).id(session.token)
-                }
-            }
-            .environmentObject(session)
+            JaceSocialRootView(host: .standalone)
         }
     }
 }

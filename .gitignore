@@ -9,3 +9,8 @@ mod/.gradle/
 mod/build/
 mod/versions/*/build/
 mod/run/
+
+# Swift package (JaceSocialKit) builds
+/.build/
+/.swiftpm/
+/kitbuild/

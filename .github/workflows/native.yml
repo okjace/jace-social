@@ -7,6 +7,8 @@
 #   jace_social_mobile-<version>-ios12-unsigned.ipa  the app for older iPhones (iOS 12+, ios12/),
 #                                                  also for sideloading
 # The version is mobile/package.json's "version", what's new is in mobile/CHANGELOG.md.
+# The iPhone app is a thin app around the JaceSocialKit Swift package (ios/JaceSocialKit, Package.swift
+# at the root), which Jace for iPhone uses too; ios-kit runs the package's tests.
 name: Phone apps
 
 on:
@@ -20,12 +22,21 @@ on:
         description: "The release's tag, e.g. mobile-v2.0.0"
         type: string
         default: ""
+      ios_only:
+        description: "Only the iPhone app and its package (pull requests that change only those: ios-check.yml)"
+        type: boolean
+        default: false
+      macos:
+        description: "The macOS runner for the iPhone jobs (pull requests use the Intel pool when the arm64 one is full)"
+        type: string
+        default: macos-15
 
 permissions:
   contents: write
 
 jobs:
   android:
+    if: ${{ !inputs.ios_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -78,6 +89,7 @@ jobs:
 
   android-run:
     # install it on an emulator, open it and screenshot it
+    if: ${{ !inputs.ios_only }}
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -110,9 +122,30 @@ jobs:
           name: native-android-screenshots
           path: "*.png"
 
-  ios:
-    runs-on: macos-15
+  ios-kit:
+    # the JaceSocialKit package on its own: builds it and runs its tests on an iPhone simulator
+    runs-on: ${{ inputs.macos }}
     timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Xcode 26 (the newest Xcode 26 on the runner, else its default)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+      - name: Test
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in d for x in d[k] if 'iPhone' in x['name']))")
+          xcodebuild -list
+          SCHEME=JaceSocialKit
+          xcodebuild -list | grep -q "JaceSocialKit-Package" && SCHEME=JaceSocialKit-Package
+          xcodebuild test -scheme "$SCHEME" -destination "id=$DEVICE" -derivedDataPath kitbuild \
+            CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { grep -E "error:|failed|XCTAssert" test.log | sort -u | head -60; tail -40 test.log; exit 1; }
+          grep -E "Test Case .* (passed|failed)|Executed" test.log | tail -30
+
+  ios:
+    runs-on: ${{ inputs.macos }}
+    timeout-minutes: 80   # (Intel runners, used for pull requests, take about twice as long)
     defaults:
       run:
         working-directory: ios
@@ -195,6 +228,7 @@ jobs:
   ios12:
     # the app for older iPhones (ios12/: UIKit, iOS 12+). GitHub's simulators only have new iOS
     # versions, so it's tested there; the release check below makes sure it still allows iOS 12.
+    if: ${{ !inputs.ios_only }}
     runs-on: macos-15
     timeout-minutes: 40
     defaults:
@@ -287,7 +321,7 @@ jobs:
 
   release:
     if: inputs.release
-    needs: [android, android-run, ios, ios12]
+    needs: [android, android-run, ios-kit, ios, ios12]
     runs-on: ubuntu-latest
     permissions:
       contents: write

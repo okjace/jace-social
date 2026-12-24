@@ -271,7 +271,7 @@ private struct AccountSettings: View {
     @EnvironmentObject var session: Session
     @State private var note = ""
     @State private var device: DeviceCode?
-    @State private var linkURL: URL?
+    @State private var linkURL: SheetPage?
     @State private var unlink = false
 
     var body: some View {
@@ -326,7 +326,7 @@ private struct AccountSettings: View {
         }
         .jaceList()
         .navigationTitle("Accounts")
-        .sheet(item: $linkURL) { SafariView(url: $0) }
+        .sheet(item: $linkURL) { SafariView(url: $0.url) }
         .confirmationDialog("Unlink your Jace account?", isPresented: $unlink, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) { Task { if await store.act({ try await $0.unlinkJace() }) { await store.refreshMe() } } }
         } message: { Text("You'll sign in with Minecraft only.") }
@@ -336,7 +336,7 @@ private struct AccountSettings: View {
         Task {
             do {
                 let start = try await store.api.linkJace()
-                linkURL = URL(string: start.url)
+                linkURL = URL(string: start.url).map(SheetPage.init)
                 note = "Finish in the browser…"
                 for _ in 0..<150 {
                     try await Task.sleep(nanoseconds: 2_000_000_000)
