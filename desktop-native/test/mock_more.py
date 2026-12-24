@@ -36,7 +36,25 @@ m.CHANNELS[POST] = [
 m.FIXTURES[f"/channels/{m.GENERAL}/pins"] = {"messages": [m.CHANNELS[m.GENERAL][1]], "people": m.PEOPLE}
 m.CHANNELS[m.GENERAL][1]["pinned_at"] = m.at(30)
 
+
+
+class Handler(m.Handler):
+    """Invites: POST /invites/<code> joins (\"expired\" fails, like an expired invite)."""
+
+    def route(self, method):
+        path = self.path.split("?")[0].removeprefix("/api/v1")
+        if method == "POST" and path.startswith("/invites/"):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n:
+                self.rfile.read(n)
+            code = path.split("/")[2]
+            if code == "expired":
+                return self.reply(404, {"error": "This invite is invalid or has expired"})
+            return self.reply(200, {"server": {k: m.SERVER["server"][k] for k in ("id", "name", "icon_url")}, "already": code == "again"})
+        return super().route(method)
+
+
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
     print(f"mock Jace Social API (+ desktop extras) on http://0.0.0.0:{port}/api/v1", flush=True)
-    ThreadingHTTPServer(("0.0.0.0", port), m.Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

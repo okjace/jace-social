@@ -84,6 +84,24 @@ message layouts are cached and only the visible rows are painted.
   computer. Every layout works: classic, mirror (everything flipped), dock (servers in a bar at the
   bottom), top (servers across the top), members on the left, compact, wide, cards, centered and
   focus (no member list). Narrow windows use classic.
+- **Animations** that cost nothing while nothing moves (`src/motion.rs`): list rows and buttons
+  fade on hover and press, server icons round off and their marker grows, new messages slide and
+  fade in, switching chats fades the new one in, windows grow in as they open, menus fade in,
+  unread badges pop, toasts rise and fade, and sending a message glides you down to it. Each one is
+  120-200 ms and asks for frames only until it ends. Settings -> Animations: follow your account's
+  and the computer's "reduce motion" (GNOME / KDE settings, Windows' "Show animations", macOS'
+  Reduce motion), or on, or off.
+- **Invite links** open in the app: an invite page's "Open in the desktop app"
+  (`jacesocial://invite/<code>`) and https://social.jace.company/<code> or `/invite/<code>` links
+  clicked in a chat join the server straight away and open it, like the website; if joining fails
+  you see why and the join box. Links that come before you've signed in are joined after. Codes
+  are checked (`[A-Za-z0-9_-]{1,32}`); other links open in the browser. The app registers the link
+  the first time it runs (Linux: a desktop entry and `xdg-mime`; Windows: `HKCU\Software\Classes\
+  jacesocial`; macOS: `CFBundleURLTypes` in Info.plist), and Settings -> "Open invite links in this
+  app" does it again (say, after the Python app took them).
+- **One app at a time**: starting it again, or a link, brings the running app forward (and hands
+  it the link) over a local socket on 127.0.0.1 that only answers whoever knows a secret in a file
+  only you can read.
 - **Fonts**: the computer's own UI font (Segoe UI, San Francisco, Inter / Noto Sans / DejaVu), plus
   the OS font fallback for emoji (in colour) and other scripts. Nothing is bundled.
 
@@ -110,7 +128,18 @@ graphics, Linux 7.3, labwc on Wayland), signed in to the mock API below (three f
 | First frame on screen | **50-110 ms** after start |
 | Friends, chats and servers shown | **280-440 ms** after start (most of it waiting for the API) |
 | Memory while idle | **103 MB** resident, of which **30 MB** is the app's own (the rest is shared: the Mesa GPU driver, fonts and libraries) |
-| CPU while idle | **~0 %** (20 ms of CPU time in a minute, window open; it only wakes for events and a 2-minute presence ping) |
+| CPU while idle | **~0 %** (10-20 ms of CPU time in a minute, window open, animations on or off: no frames are drawn at all while nothing happens) |
+| Animations | **The same CPU per frame** with them on or off (mean 4.6 vs 4.8 ms, 95th percentile 27-29 ms both, over the 16-screen walkthrough); they add ~70 short-lived frames to it (460 vs 390) |
+
+Measured headless (`cage` with its headless backend, so no stray input wakes the window):
+`JACE_REPAINTS=1` logs why each frame was drawn (none between 20 and 80 s after starting),
+`JACE_FRAMES=1` prints frame CPU times at the end of a `JACE_SHOTS` walkthrough and
+`JACE_MOTION=on|off` overrides the animation setting:
+
+```bash
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 JACE_FRAMES=1 JACE_MOTION=on \
+  JACE_SHOTS=/tmp/shots JACE_API_BASE=http://127.0.0.1:8787 JACE_TOKEN=test cage -- target/release/jace-social
+```
 
 Nothing for calls runs until you make or join one: the call engine (a small Tokio runtime, two
 threads) starts then, and the microphone opens only while you're in a call.
@@ -134,7 +163,8 @@ Why it's light:
 ```bash
 cargo build --release          # target/release/jace-social
 cargo test                     # unit tests
-cargo test -- --ignored        # also tests sign-in against the real API (needs the internet), and
+cargo test -- --ignored        # also: sign-in against the real API (needs the internet), registering
+                               # jacesocial:// in a throwaway home, and
                                # waits for a browser at http://127.0.0.1:8796/ for the call test
 ```
 
@@ -189,6 +219,8 @@ version, add a changelog section and push.
 | `src/media.rs` | Sound (cpal, Opus, mixing), video (OpenH264), SDP tags |
 | `src/capture.rs` | Screen capture (portal + PipeWire on Linux, xcap elsewhere) |
 | `src/update.rs` | Updating from GitHub releases |
+| `src/motion.rs` | Animations, Reduce motion, frame timing |
+| `src/links.rs` | Invite links, one app at a time, registering `jacesocial://` |
 | `src/images.rs` | Picture loading (animations too), cache and GPU upload |
 | `src/desktop.rs` | Tray, notifications, start at login, browser |
 | `src/secrets.rs`, `src/config.rs` | Keyring and this computer's settings |

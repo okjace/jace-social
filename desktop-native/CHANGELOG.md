@@ -3,6 +3,17 @@
 Releases are tagged `native-v<version>` (the Python app in `app/` keeps `app-v*`). Bump `version`
 in Cargo.toml and add a section here; pushing to main builds and publishes it.
 
+## 0.2.0
+- Animations that cost nothing while nothing moves: list rows and buttons fade on hover and press,
+  server icons round off and their marker grows, new messages slide and fade in, switching chats
+  fades the new one in, windows grow in as they open, unread badges pop, toasts rise in and fade
+  out, and sending a message glides you down to it. Settings -> Animations: follow your account
+  and computer (Reduce motion), on or off.
+- Invite links open in the app: "Open in the desktop app" on an invite page (jacesocial:// links),
+  and invite links clicked in chats, join the server straight away and open it (like the website);
+  if that fails you see why and the join box. Before you've signed in, it joins after.
+- One app at a time: starting it again (or a link) brings the running one to the front.
+
 ## 0.1.0
 - First native version: Rust + egui drawn on the GPU, no web view.
 - Sign in with Jace (browser) or Minecraft (device code); the session is kept in the OS keyring.

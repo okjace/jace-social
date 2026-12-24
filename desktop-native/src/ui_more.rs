@@ -80,8 +80,12 @@ pub enum Modal {
 }
 
 /// What an invite box holds: a code, or a whole link to one.
+/// The code in what was typed or pasted into the join box: a code, or any invite link.
 pub fn invite_code(s: &str) -> String {
-    let s = s.trim().trim_end_matches('/');
+    if let Some(c) = crate::links::invite_code(s) {
+        return c;
+    }
+    let s = s.trim().split(['?', '#']).next().unwrap_or("").trim_end_matches('/');
     s.rsplit('/').next().unwrap_or(s).trim().to_string()
 }
 
@@ -261,6 +265,7 @@ impl App {
     fn profile_window(&mut self, ctx: &egui::Context) {
         let t = self.theme.clone();
         let Some((uuid, data)) = self.profile.clone() else { return };
+        crate::motion::grow_modal(ctx, egui::Id::new("profile"));
         let modal = egui::Modal::new(egui::Id::new("profile")).frame(egui::Frame::NONE).show(ctx, |ui| {
             let w = 380.0;
             let p = data.as_ref().map(|d| d.person.clone()).or_else(|| self.people.get(&uuid).cloned()).unwrap_or_default();
@@ -422,6 +427,7 @@ impl App {
         let mut jump: Option<i64> = None;
         let mut unpin: Option<i64> = None;
         let can_pin = self.can_pin(&Target::Channel(cid.clone()));
+        crate::motion::grow_modal(ctx, egui::Id::new("pins"));
         let modal = egui::Modal::new(egui::Id::new("pins")).show(ctx, |ui| {
             ui.set_width(480.0);
             heading(ui, &t, "📌 Pinned messages");
@@ -485,6 +491,7 @@ impl App {
         let t = self.theme.clone();
         let Some(mut m) = self.modal.take() else { return };
         let mut keep = true;
+        crate::motion::grow_modal(ctx, egui::Id::new("app-modal"));
         let resp = egui::Modal::new(egui::Id::new("app-modal")).show(ctx, |ui| {
             ui.set_width(match &m {
                 Modal::Server(_) => 640.0,
@@ -1882,6 +1889,7 @@ impl App {
         let t = self.theme.clone();
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let p = self.people.get(&d.peer).cloned().unwrap_or_default();
+        crate::motion::grow_modal(ctx, egui::Id::new("incoming-call"));
         egui::Area::new(egui::Id::new("incoming-call")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 24.0)).show(ctx, |ui| {
             egui::Frame::new().fill(t.panel2).corner_radius(18.0).stroke(Stroke::new(1.0, t.glass_line())).inner_margin(16.0).shadow(egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: alpha(Color32::BLACK, 0.45) }).show(ui, |ui| {
                 ui.set_width(320.0);

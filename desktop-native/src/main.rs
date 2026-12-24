@@ -13,6 +13,8 @@ mod config;
 mod desktop;
 mod fonts;
 mod images;
+mod links;
+mod motion;
 mod live;
 mod markdown;
 mod models;
@@ -36,6 +38,23 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     let hidden = args.iter().any(|a| a == "--hidden");
+    // an invite link this start was given (Linux, Windows); one app at a time: if one is running,
+    // it gets the link (or is just shown) and this start ends
+    let link = links::from_args(&args);
+    let shots = std::env::var_os("JACE_SHOTS").is_some();
+    if !shots && links::hand_to_running(link.as_deref()) {
+        return Ok(());
+    }
+    if let Some(code) = link.as_deref().and_then(links::invite_code) {
+        links::deliver(Some(code));
+    }
+    if !shots {
+        if let Some(l) = links::listen() {
+            l.serve();
+        }
+    }
+    #[cfg(target_os = "macos")]
+    links::mac_listen(Box::new(|url| links::deliver(links::invite_code(&url))));
     // what an update left behind (the old program on Windows, the old bundle on macOS)
     std::thread::spawn(update::clean_up);
     let icon = image::load_from_memory(desktop::ICON_PNG).ok().map(|i| {

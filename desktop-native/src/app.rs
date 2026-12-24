@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 pub enum Msg {
     Token(Option<String>),
+    /// POST /invites/{code}: joined (the server) or not
+    InviteJoined(String, Result<Value, ApiError>),
     Me(Result<Me, ApiError>),
     Friends(FriendsData),
     Groups(Vec<Group>),
@@ -128,6 +130,20 @@ pub struct Chat {
     pub pending_offset: Option<f32>,
     pub last_offset: f32,
     pub prepend_height: Option<f32>,
+    /// scroll to the newest message smoothly (after you send one)
+    pub smooth_bottom: bool,
+    /// messages that just arrived (egui time): they slide and fade in
+    pub arrived: HashMap<i64, f64>,
+}
+
+impl Chat {
+    /// These messages just came: animate them in.
+    fn mark_arrived(&mut self, ids: impl IntoIterator<Item = i64>, now: f64) {
+        self.arrived.retain(|_, at| now - *at < 1.0);
+        for id in ids {
+            self.arrived.insert(id, now);
+        }
+    }
 }
 
 impl Chat {
@@ -156,6 +172,8 @@ impl Chat {
             pending_offset: None,
             last_offset: 0.0,
             prepend_height: None,
+            smooth_bottom: false,
+            arrived: HashMap::new(),
         }
     }
 }
@@ -234,6 +252,12 @@ pub struct App {
     pub screen_tex: HashMap<String, (u64, egui::TextureHandle)>,
     pub calls: crate::calls::Calls,
     pub pending_confirm: Option<crate::ui_more::Confirmed>,
+    /// an invite link that came before you were signed in (joined once you are)
+    pub pending_invite: Option<String>,
+    /// the computer asks for less motion
+    pub os_reduce_motion: bool,
+    /// when the open chat or view last changed (egui time), for its fade-in; and which it was
+    pub switched: (String, f64),
     /// server onboarding answers being picked: server -> (picks per question, agreed to the rules)
     pub onboarding: HashMap<String, (Vec<HashSet<usize>>, bool)>,
 }
@@ -347,6 +371,9 @@ impl App {
             calls,
             pending_confirm: None,
             onboarding: HashMap::new(),
+            pending_invite: None,
+            os_reduce_motion: false,
+            switched: (String::new(), f64::MIN),
         };
         app.refresh_theme(&ctx);
         let (mic, speakers) = (app.prefs.mic.clone(), app.prefs.speakers.clone());
@@ -356,6 +383,26 @@ impl App {
             let a = Accounts::load();
             Some(Msg::Token(serde_json::to_string(&a).ok()))
         });
+        // links handed over by other starts (and the one this start was given) come here now
+        crate::links::connect(app.sink.clone());
+        // the computer's "reduce motion" (gsettings can take a moment)
+        {
+            let (tx, c2) = (app.tx.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let reduce = crate::motion::os_reduces_motion();
+                let after: After = Box::new(move |app, _| app.os_reduce_motion = reduce);
+                let _ = tx.send(Msg::Acted(Ok(Value::Null), Some(after)));
+                c2.request_repaint();
+            });
+        }
+        // jacesocial:// links open this app: registered the first time it runs here (Settings can
+        // do it again), never while testing against a mock API
+        if cfg!(any(target_os = "linux", windows)) && std::env::var_os("JACE_API_BASE").is_none() {
+            let key = crate::links::launcher_key();
+            if !key.is_empty() && app.prefs.links_for != key {
+                app.register_links(false);
+            }
+        }
         app.start_at_login = false;
         let tx = app.tx.clone();
         let c2 = ctx.clone();
@@ -365,6 +412,39 @@ impl App {
             c2.request_repaint();
         });
         app
+    }
+
+    /// Make jacesocial:// links open this app (`tell`: say how it went).
+    pub fn register_links(&self, tell: bool) {
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let r = crate::links::register();
+            let key = crate::links::launcher_key();
+            let after: After = Box::new(move |app, _| match r {
+                Ok(()) => {
+                    app.prefs.links_for = key;
+                    app.prefs.save();
+                    if tell {
+                        app.toast("Invite links now open in this app");
+                    }
+                }
+                Err(e) if tell => app.toast(format!("Couldn't set that up: {e}")),
+                Err(_) => {}
+            });
+            let _ = tx.send(Msg::Acted(Ok(Value::Null), Some(after)));
+            ctx.request_repaint();
+        });
+    }
+
+    /// An invite link: join that server straight away and open it (like the website); if that
+    /// fails, say why and show the join box. Before sign-in, it waits.
+    pub fn join_invite(&mut self, code: String) {
+        if self.phase != Phase::Ready || self.me.is_none() {
+            self.pending_invite = Some(code);
+            return;
+        }
+        let c = code.clone();
+        self.spawn(move |api| Some(Msg::InviteJoined(c.clone(), api.call("POST", &format!("/invites/{}", crate::api::enc(&c)), Some(&serde_json::json!({}))))));
     }
 
     pub fn spawn(&self, f: impl FnOnce(&Api) -> Option<Msg> + Send + 'static) {
@@ -1160,7 +1240,21 @@ impl App {
         while let Ok(m) = self.rx.try_recv() {
             self.handle(ctx, m);
         }
-        self.images.still = self.me.as_ref().and_then(|m| m.settings.reduce_motion).unwrap_or(false);
+        // motion: this computer's choice, else your account's "reduce motion" and the computer's
+        let account_reduce = self.me.as_ref().and_then(|m| m.settings.reduce_motion).unwrap_or(false);
+        let forced = std::env::var("JACE_MOTION").ok();
+        let motion = match forced.as_deref().unwrap_or(self.prefs.motion.as_str()) {
+            "on" => true,
+            "off" => false,
+            _ => !account_reduce && !self.os_reduce_motion,
+        };
+        crate::motion::set(ctx, motion);
+        self.images.still = !motion;
+        if self.phase == Phase::Ready && self.me.is_some() {
+            if let Some(code) = self.pending_invite.take() {
+                self.join_invite(code);
+            }
+        }
         self.images.poll(ctx);
         let now = Instant::now();
         let due: Vec<&'static str> = self.due.iter().filter(|(_, t)| **t <= now).map(|(k, _)| *k).collect();
@@ -1419,6 +1513,9 @@ impl App {
                     } else if let Some(first) = newest.first() {
                         // the newest page replaces what it covers (edits, deletions, reactions), older stays
                         let cut = (first.created_at.clone(), first.id);
+                        let known: HashSet<i64> = chat.messages.iter().map(|m| m.id).collect();
+                        let fresh: Vec<i64> = newest.iter().map(|m| m.id).filter(|id| !known.contains(id)).collect();
+                        chat.mark_arrived(fresh, self.ctx.input(|i| i.time));
                         chat.messages.retain(|m| (m.created_at.clone(), m.id) < cut);
                         chat.messages.extend(newest);
                     } else {
@@ -1444,9 +1541,10 @@ impl App {
                         chat.last_typing = None;
                         // (a slash command answers with no message: the bot's reply comes live)
                         if m.id != 0 && !chat.messages.iter().any(|x| x.id == m.id) {
+                            chat.mark_arrived([m.id], self.ctx.input(|i| i.time));
                             chat.messages.push(m);
                         }
-                        chat.pending_offset = Some(f32::MAX);
+                        chat.smooth_bottom = true;
                     }
                     Err(e) => self.api_err(e),
                 }
@@ -1561,6 +1659,25 @@ impl App {
                 }
             }
             Msg::Call(ev) => self.on_call_event(ev),
+            Msg::InviteJoined(code, r) => match r {
+                Ok(v) => {
+                    let sid = v["server"]["id"].as_str().unwrap_or_default().to_string();
+                    let name = v["server"]["name"].as_str().unwrap_or("the server").to_string();
+                    self.refresh_servers();
+                    if !sid.is_empty() {
+                        self.modal = None;
+                        self.open_server(&sid);
+                        if v["already"].as_bool() != Some(true) {
+                            self.toast(format!("Joined {name}"));
+                        }
+                    }
+                }
+                Err(e) if e.status == 401 => self.expired(),
+                Err(e) => {
+                    self.toast(e.message);
+                    self.modal = Some(crate::ui_more::Modal::NewServer { join: true, name: String::new(), code, preview: None, busy: false });
+                }
+            },
         }
     }
 
@@ -1571,7 +1688,9 @@ impl App {
             self.signin.jace_url = Some(u.to_string());
         } else {
             self.show(ctx);
-            if let Some(u) = what.strip_prefix("dm:") {
+            if let Some(code) = what.strip_prefix("invite:") {
+                self.join_invite(code.to_string());
+            } else if let Some(u) = what.strip_prefix("dm:") {
                 self.view = View::Home;
                 self.open_chat(Target::Direct(u.to_string()));
             } else if let Some(rest) = what.strip_prefix("ch:") {
