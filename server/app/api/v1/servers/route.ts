@@ -16,8 +16,11 @@ export const GET = handler(async (req) => {
   return {
     servers: (mine ?? []).map((m) => {
       const s = m.servers as unknown as { id: string; name: string; icon_url: string | null; owner: string };
-      const total = (chans ?? []).filter((c) => c.server_id === s.id).reduce((n, c) => n + (unread[c.id] ?? 0), 0);
-      return { id: s.id, name: s.name, icon_url: s.icon_url, role: m.role, unread: total };
+      const mineChans = (chans ?? []).filter((c) => c.server_id === s.id && unread[c.id]);
+      const total = mineChans.reduce((n, c) => n + (unread[c.id] ?? 0), 0);
+      // per channel too, so a muted channel's messages don't count on the server's badge
+      const channels = Object.fromEntries(mineChans.map((c) => [c.id, unread[c.id]]));
+      return { id: s.id, name: s.name, icon_url: s.icon_url, role: m.role, unread: total, channels };
     }),
   };
 });

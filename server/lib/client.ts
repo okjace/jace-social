@@ -127,7 +127,7 @@ export type Command = { bot: string; bot_name: string; avatar_url: string | null
   options: { name: string; description?: string; required?: boolean }[] };
 export type Onboarding = { question: string; multiple: boolean; options: { label: string; emoji: string | null; role_ids: string[] }[] }[];
 export type Group = { id: string; name: string; icon_url: string | null; owner: string; members: Person[]; unread: number; last_message_at: string };
-export type ServerItem = { id: string; name: string; icon_url: string | null; role: string; unread: number };
+export type ServerItem = { id: string; name: string; icon_url: string | null; role: string; unread: number; channels?: Record<string, number> };
 export type Channel = {
   id: string; server_id: string | null; name: string; topic: string | null; unread?: number; position: number;
   kind?: "text" | "voice" | "announcement" | "category" | "forum" | "media" | "stage"; parent_id?: string | null; slowmode?: number; user_limit?: number;

@@ -464,8 +464,11 @@ function Main({ me, setMe, signOut, inviteCode }: {
 
   // unread badge for the desktop app / tab title (muted chats don't count)
   const muted = settings.muted ?? [];
+  /** A server's unread count without its muted channels (0 if the whole server is muted). */
+  const serverUnread = (s: ServerItem) => muted.includes(s.id) ? 0
+    : s.channels ? Object.entries(s.channels).reduce((n, [id, c]) => n + (muted.includes(id) ? 0 : c), 0) : s.unread;
   const unread = friends.friends.reduce((n, f) => n + (muted.includes(f.uuid) ? 0 : f.unread ?? 0), 0) + friends.incoming.length
-    + groups.reduce((n, g) => n + (muted.includes(g.id) ? 0 : g.unread), 0) + servers.reduce((n, s) => n + (muted.includes(s.id) ? 0 : s.unread), 0);
+    + groups.reduce((n, g) => n + (muted.includes(g.id) ? 0 : g.unread), 0) + servers.reduce((n, s) => n + serverUnread(s), 0);
   useEffect(() => {
     document.title = unread ? `(${unread}) Jace Social` : "Jace Social";
     desktop()?.setUnread(unread);
@@ -561,7 +564,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
             onClick={() => openServer(s.id)}
             onContextMenu={(e) => { e.preventDefault(); void toggleMute(s.id); err(muted.includes(s.id) ? `Unmuted ${s.name}` : `Muted ${s.name}`); }}>
             {s.icon_url ? <img src={s.icon_url} alt="" /> : s.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 3)}
-            {s.unread > 0 && !muted.includes(s.id) && <span className="badge">{s.unread > 99 ? "99+" : s.unread}</span>}
+            {serverUnread(s) > 0 && <span className="badge">{serverUnread(s) > 99 ? "99+" : serverUnread(s)}</span>}
           </button>
         ))}
         <button className="rail-item rail-add" title="Create or join a server" onClick={() => setModal({ kind: "server" })}>+</button>
