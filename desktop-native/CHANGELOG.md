@@ -3,6 +3,14 @@
 Releases are tagged `native-v<version>` (the Python app in `app/` keeps `app-v*`). Bump `version`
 in Cargo.toml and add a section here; pushing to main builds and publishes it.
 
+## 0.3.1
+- Muting a channel takes its messages out of the server's badge on the left.
+- Picking a theme (or an accent, text size or background) shows it straight away, even if this
+  computer was set to its own look; trying a theme from the Theme Store always shows it.
+- Settings and other windows are solid now instead of see-through.
+- A more modern look: plain icon buttons in the chat's top bar and the message box, flatter
+  buttons, soft shadows under windows and menus, and a message box that lights up as you type.
+
 ## 0.3.0
 - Everything from the website, looking like it:
   - Settings like the website's with every tab (sounds, notifications, links and privacy,

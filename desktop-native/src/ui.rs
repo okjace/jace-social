@@ -419,7 +419,8 @@ impl App {
                     p.text(r.center(), Align2::CENTER_CENTER, ini, crate::fonts::bold_font_id(size * 0.31), col);
                 }
                 // the pill: active / unread
-                let pill = if active { 36.0 } else if resp.hovered() { 20.0 } else if s.unread > 0 { 10.0 } else { 0.0 };
+                let unread = app.server_unread(s);
+                let pill = if active { 36.0 } else if resp.hovered() { 20.0 } else if unread > 0 { 10.0 } else { 0.0 };
                 let pill = crate::motion::glide(ui.ctx(), resp.id.with("pill"), pill, crate::motion::NORMAL);
                 if pill > 0.5 {
                     let pr = if horizontal {
@@ -435,8 +436,8 @@ impl App {
                     ui.painter().circle_filled(r.right_top() + vec2(-6.0, 6.0), 7.0, t.panel);
                     ui.painter().text(r.right_top() + vec2(-6.0, 6.0), Align2::CENTER_CENTER, "🔊", FontId::proportional(9.0), t.accent);
                 }
-                if s.unread > 0 && !active && !muted {
-                    badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), s.unread, ("srv", &s.id));
+                if unread > 0 && !active && !muted {
+                    badge(ui, &t, r.right_bottom() - vec2(4.0, 4.0), unread, ("srv", &s.id));
                 }
                 let resp = resp.on_hover_text(if muted { format!("{} (muted)", s.name) } else { s.name.clone() });
                 if resp.clicked() {
@@ -686,7 +687,7 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if p.is_bot != Some(true) && self.friends.friends.iter().any(|f| f.uuid == *u) {
                             let busy = self.calls.dm_peer().is_some();
-                            if ui.add_enabled(!busy, egui::Button::new("📞  Call")).on_hover_text("Voice call").clicked() {
+                            if ui.add_enabled_ui(!busy, |ui| icon_btn(ui, &t, "📞", false)).inner.on_hover_text("Voice call").clicked() {
                                 self.start_call(u);
                             }
                         }
@@ -699,34 +700,34 @@ impl App {
                         ui.label(bold(&g.name).size(t.font_size * 1.05));
                         ui.label(RichText::new(format!("{} members", g.members.len())).color(t.muted).size(t.font_size * 0.8));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("⚙").on_hover_text("Group settings").clicked() {
+                            if icon_btn(ui, &t, "⚙", false).on_hover_text("Group settings").clicked() {
                                 self.modal = Some(crate::ui_more::Modal::GroupSettings { id: g.id.clone(), name: g.name.clone(), add: Default::default() });
                             }
-                            if ui.button("🚩").on_hover_text("Report this group chat").clicked() {
+                            if icon_btn(ui, &t, "🚩", false).on_hover_text("Report this group chat").clicked() {
                                 self.report(serde_json::json!({ "kind": "group", "channel_id": g.id }), format!("Report the group chat \"{}\"", g.name), "Jace Social's staff see this.".into());
                             }
                             let on = self.prefs.show_members;
-                            if ui.selectable_label(on, "👥").on_hover_text("Members").clicked() {
+                            if icon_btn(ui, &t, "👥", on).on_hover_text(if on { "Hide members" } else { "Show members" }).clicked() {
                                 self.prefs.show_members = !on;
                                 self.prefs.save();
                             }
-                            if ui.button("📌").on_hover_text("Pinned messages").clicked() {
+                            if icon_btn(ui, &t, "📌", false).on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(&g.id);
                             }
                             let here = self.calls.room_channel().as_deref() == Some(g.id.as_str());
-                            if !here && ui.button("📞  Call").on_hover_text("Start or join the group call").clicked() {
+                            if !here && icon_btn(ui, &t, "📞", false).on_hover_text("Start or join the group call").clicked() {
                                 self.join_room(&g.id, None, &g.name);
                             }
                         });
                     } else if let Some((forum, title)) = self.posts.get(c).cloned() {
                         // a forum post: back to its forum
-                        if ui.button("←").on_hover_text("Back to the forum").clicked() {
+                        if icon_btn(ui, &t, "←", false).on_hover_text("Back to the forum").clicked() {
                             self.open_forum(&forum);
                         }
                         ui.label(RichText::new("💬").size(t.font_size));
                         ui.label(bold(short(&title, 60)).size(t.font_size * 1.05));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("📌").on_hover_text("Pinned messages").clicked() {
+                            if icon_btn(ui, &t, "📌", false).on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(c);
                             }
                         });
@@ -742,15 +743,15 @@ impl App {
                         let slow = ch.as_ref().and_then(|x| x.slowmode).unwrap_or(0);
                         let ch_name = ch.as_ref().map(|x| x.name.clone()).unwrap_or_default();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("🚩").on_hover_text("Report this channel").clicked() {
+                            if icon_btn(ui, &t, "🚩", false).on_hover_text("Report this channel").clicked() {
                                 self.report(serde_json::json!({ "kind": "channel", "channel_id": c }), format!("Report #{ch_name}"), "Jace Social's staff see this.".into());
                             }
                             let on = self.prefs.show_members;
-                            if ui.selectable_label(on, "👥").on_hover_text("Members").clicked() {
+                            if icon_btn(ui, &t, "👥", on).on_hover_text(if on { "Hide members" } else { "Show members" }).clicked() {
                                 self.prefs.show_members = !on;
                                 self.prefs.save();
                             }
-                            if ui.button("📌").on_hover_text("Pinned messages").clicked() {
+                            if icon_btn(ui, &t, "📌", false).on_hover_text("Pinned messages").clicked() {
                                 self.show_pins(c);
                             }
                             if slow > 0 {
@@ -926,3 +927,26 @@ pub fn short(s: &str, n: usize) -> String {
 
 #[allow(dead_code)]
 fn _unused(_: Vec2) {}
+
+/// A plain icon button (globals.css .icon-btn): muted, a soft background on hover; `on` shows it
+/// lit (a toggle that's on).
+pub fn icon_btn(ui: &mut egui::Ui, t: &Theme, icon: &str, on: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(34.0, 32.0), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if ui.is_rect_visible(r) {
+        let hov = crate::motion::fade(ui.ctx(), resp.id, resp.hovered() && ui.is_enabled());
+        let bg = if on { alpha(t.accent, 0.16 + 0.06 * hov) } else { alpha(t.text, 0.08 * hov) };
+        ui.painter().rect_filled(r, 9.0, bg);
+        let col: Color32 = if on {
+            t.accent
+        } else {
+            egui::lerp(egui::Rgba::from(t.muted)..=egui::Rgba::from(t.text), hov).into()
+        };
+        let mut p = ui.painter().clone();
+        if !ui.is_enabled() {
+            p.set_opacity(0.4);
+        }
+        p.text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(t.font_size * 1.05), col);
+    }
+    resp
+}

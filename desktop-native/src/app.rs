@@ -570,6 +570,13 @@ impl App {
     /// Change settings that follow you (PATCH /me {settings}, like the website's useSettings):
     /// shown right away, saved in the background.
     pub fn set_setting(&mut self, patch: Value) {
+        // picking a theme, accent, text size or background means you want to see it here, so this
+        // computer stops forcing its own look (This computer -> Look)
+        const LOOK: [&str; 6] = ["theme", "theme_vars", "accent", "theme_css", "background", "font_scale"];
+        if self.prefs.appearance != "account" && patch.as_object().is_some_and(|p| p.keys().any(|k| LOOK.contains(&k.as_str()))) {
+            self.prefs.appearance = "account".into();
+            self.prefs.save();
+        }
         let Some(me) = &mut self.me else { return };
         if let (Ok(mut cur), Some(p)) = (serde_json::to_value(&me.settings), patch.as_object()) {
             for (k, v) in p {
@@ -621,7 +628,9 @@ impl App {
     pub fn refresh_theme(&mut self, ctx: &egui::Context) {
         let system_light = matches!(ctx.system_theme(), Some(egui::Theme::Light));
         let s = self.me.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
-        let (name, accent, vars) = match self.prefs.appearance.as_str() {
+        // a theme you're trying on always shows, whatever this computer's look is
+        let look = if self.theme_try.is_some() { "account" } else { self.prefs.appearance.as_str() };
+        let (name, accent, vars) = match look {
             "glass" => ("dark".to_string(), None, None),
             "light" => ("light".to_string(), None, None),
             "dark" => ("midnight".to_string(), None, None),
@@ -1093,7 +1102,19 @@ impl App {
             .sum();
         dms + self.friends.incoming.len() as u32
             + self.groups.iter().filter(|g| !self.is_muted(&g.id)).map(|g| g.unread).sum::<u32>()
-            + self.servers.iter().filter(|s| !self.is_muted(&s.id)).map(|s| s.unread).sum::<u32>()
+            + self.servers.iter().map(|s| self.server_unread(s)).sum::<u32>()
+    }
+
+    /// A server's unread count without its muted channels (like the website). The server list's
+    /// own count includes every channel, so once the server's channels are loaded they decide.
+    pub fn server_unread(&self, s: &ServerItem) -> u32 {
+        if self.is_muted(&s.id) {
+            return 0;
+        }
+        match self.details.get(&s.id) {
+            Some(d) => d.channels.iter().filter(|c| !self.is_muted(&c.id)).map(|c| c.unread.unwrap_or(0)).sum(),
+            None => s.unread,
+        }
     }
 
     /// A chat, channel or server you muted (your account's "muted" setting).
@@ -1699,7 +1720,15 @@ impl App {
                     }
                 }
             }
-            Msg::Servers(s) => self.servers = s,
+            Msg::Servers(s) => {
+                let muting = self.me.as_ref().is_some_and(|m| m.settings.muted.as_ref().is_some_and(|x| !x.is_empty()));
+                if muting {
+                    for srv in s.iter().filter(|x| x.unread > 0 && !self.details.contains_key(&x.id)) {
+                        self.refresh_server(&srv.id);
+                    }
+                }
+                self.servers = s;
+            }
             Msg::Server(d) => {
                 let id = d.server.id.clone();
                 let ps: Vec<Person> = d.members.iter().map(|p| Person { nickname: None, ..p.clone() }).collect();

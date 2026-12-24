@@ -607,7 +607,11 @@ impl App {
         let inner = rect.shrink2(vec2(16.0, 0.0));
         ui.painter().text(pos2(inner.min.x + 4.0, rect.max.y - 10.0), Align2::LEFT_CENTER, typing_text, FontId::proportional(theme.font_size * 0.78), theme.muted);
         let box_rect = Rect::from_min_max(inner.min, pos2(inner.max.x, rect.max.y - 22.0));
-        ui.painter().rect(box_rect, CornerRadius::same(theme.radius as u8), theme.glass_soft_fill(), Stroke::new(1.0, theme.glass_line()), egui::StrokeKind::Inside);
+        // the message box (globals.css .composer form): a rounded field that lights up when you type in it
+        let typing_here = ui.memory(|m| m.has_focus(composer_id(&key)));
+        let lit = crate::motion::fade(ui.ctx(), egui::Id::new(("composer-lit", &key)), typing_here);
+        let line: Color32 = egui::lerp(egui::Rgba::from(theme.glass_line())..=egui::Rgba::from(alpha(theme.accent, 0.55)), lit).into();
+        ui.painter().rect(box_rect, CornerRadius::same(theme.radius.max(14.0) as u8), theme.glass_soft_fill(), Stroke::new(1.0, line), egui::StrokeKind::Inside);
         let placeholder = match t {
             Target::Direct(u) => format!("Message @{}", self.name_of(u)),
             Target::Channel(c) => {
@@ -709,10 +713,7 @@ impl App {
                 });
             }
             ui.horizontal(|ui| {
-                if ui.add_enabled(can_send, egui::Button::new(egui::RichText::new("+").size(theme.font_size * 1.3)).corner_radius(14.0).min_size(vec2(32.0, 32.0)))
-                    .on_hover_text("Attach pictures or files")
-                    .clicked()
-                {
+                if ui.add_enabled_ui(can_send, |ui| crate::ui::icon_btn(ui, &theme, "＋", false)).inner.on_hover_text("Attach pictures or files").clicked() {
                     pick = true;
                 }
                 let id = composer_id(&key);
@@ -768,7 +769,7 @@ impl App {
                     }
                 }
                 // 😀 the emoji picker (recently used first); the emoji goes in at the end
-                let eb = ui.add_enabled(can_send, egui::Button::new(egui::RichText::new("😀").size(18.0)).frame(false).min_size(vec2(32.0, 32.0))).on_hover_text("Emoji");
+                let eb = ui.add_enabled_ui(can_send, |ui| crate::ui::icon_btn(ui, &theme, "😀", false)).inner.on_hover_text("Emoji");
                 egui::Popup::menu(&eb).id(egui::Id::new(("emoji-picker", &key))).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     let mut tab: usize = ui.ctx().data(|d| d.get_temp(egui::Id::new("emoji-tab"))).unwrap_or(0);
                     if let Some(e) = crate::emoji_picker::picker(ui, &theme, &self.prefs.recent_emoji, &mut tab) {
@@ -780,7 +781,7 @@ impl App {
                     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("emoji-tab"), tab));
                 });
                 let label = if chat.sending { "…" } else if chat.editing.is_some() { "Save" } else { "Send" };
-                let send_btn = egui::Button::new(crate::fonts::bold(label).color(theme.on_accent)).fill(theme.accent).corner_radius(10.0).min_size(vec2(58.0, 32.0));
+                let send_btn = egui::Button::new(crate::fonts::bold(label).color(theme.on_accent)).fill(theme.accent).stroke(Stroke::NONE).corner_radius(16.0).min_size(vec2(64.0, 32.0));
                 if ui.add_enabled(can_send && !chat.sending, send_btn).clicked() {
                     do_send = true;
                 }

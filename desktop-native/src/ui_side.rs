@@ -44,7 +44,7 @@ impl App {
                 Place::Person(p) => p.unread.unwrap_or(0) > 0,
                 Place::Group(id, _) => self.groups.iter().any(|g| g.id == *id && g.unread > 0),
                 Place::Channel(_, c) => c.unread.unwrap_or(0) > 0,
-                Place::Server(id, _) => self.servers.iter().any(|s| s.id == *id && s.unread > 0),
+                Place::Server(id, _) => self.servers.iter().any(|s| s.id == *id && self.server_unread(s) > 0),
             };
             if unread && ui.button("✓  Mark as read").clicked() {
                 match &place {
