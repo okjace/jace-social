@@ -218,7 +218,7 @@ pub fn paint_active(p: &egui::Painter, t: &Theme, r: Rect) {
     m.add_triangle(0, 2, 3);
     p.rect_filled(Rect::from_min_max(r.min, pos2(r.min.x + 6.0, r.max.y)), egui::CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, alpha(t.accent, 0.18 - 0.14 * 6.0 / r.width()));
     p.add(egui::Shape::mesh(m));
-    let bar = Rect::from_min_max(pos2(r.min.x - 8.0, r.min.y + r.height() * 0.22), pos2(r.min.x - 5.0, r.max.y - r.height() * 0.22));
+    let bar = Rect::from_min_max(pos2(r.min.x + 1.0, r.min.y + r.height() * 0.22), pos2(r.min.x + 4.0, r.max.y - r.height() * 0.22));
     p.rect_filled(bar.expand(2.5), 4.0, alpha(t.accent, 0.18));
     p.rect_filled(bar, 2.0, t.accent);
 }

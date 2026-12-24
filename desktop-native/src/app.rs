@@ -84,6 +84,9 @@ pub enum View {
     Server(String),
 }
 
+/// The official Jace bot's account.
+pub const JACE_BOT: &str = "00000000000000000000000000000ace";
+
 /// Pages beside your chats (the website's other views): shown in the main panel until you open a chat.
 #[derive(PartialEq, Clone, Debug)]
 pub enum Page {
@@ -220,6 +223,11 @@ pub struct App {
     pub settings_ui: crate::ui_settings::SettingsUi,
     pub page: Option<Page>,
     font_key: String,
+    /// Poly+ (GET /polyplus: {linked, available, name}), its unread count; staff: appeals and reports
+    pub poly: Option<Value>,
+    pub poly_unread: u32,
+    pub appeals_unread: u32,
+    pub reports_open: u32,
     pub add_friend: String,
     pub start_at_login: bool,
     pub theme: Theme,
@@ -347,6 +355,10 @@ impl App {
             settings_ui: Default::default(),
             page: None,
             font_key: String::new(),
+            poly: None,
+            poly_unread: 0,
+            appeals_unread: 0,
+            reports_open: 0,
             add_friend: String::new(),
             start_at_login: false,
             theme,
@@ -965,6 +977,7 @@ impl App {
             .chain(self.friends.others.iter_mut().flatten())
     }
 
+    /// Unread messages for the tray and taskbar: muted chats and servers don't count (like the website).
     pub fn unread_total(&self) -> u32 {
         let dms: u32 = self
             .friends
@@ -972,9 +985,17 @@ impl App {
             .iter()
             .chain(self.friends.jace.iter())
             .chain(self.friends.others.iter().flatten())
+            .filter(|p| !self.is_muted(&p.uuid))
             .map(|p| p.unread.unwrap_or(0))
             .sum();
-        dms + self.groups.iter().map(|g| g.unread).sum::<u32>() + self.servers.iter().map(|s| s.unread).sum::<u32>()
+        dms + self.friends.incoming.len() as u32
+            + self.groups.iter().filter(|g| !self.is_muted(&g.id)).map(|g| g.unread).sum::<u32>()
+            + self.servers.iter().filter(|s| !self.is_muted(&s.id)).map(|s| s.unread).sum::<u32>()
+    }
+
+    /// A chat, channel or server you muted (your account's "muted" setting).
+    pub fn is_muted(&self, id: &str) -> bool {
+        self.me.as_ref().is_some_and(|m| m.settings.muted.iter().flatten().any(|x| x == id))
     }
 
     pub fn send(&mut self) {

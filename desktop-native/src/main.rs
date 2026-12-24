@@ -27,6 +27,7 @@ mod ui_chat;
 mod ui_more;
 mod ui_pages;
 mod ui_settings;
+mod ui_side;
 mod update;
 
 use eframe::egui;

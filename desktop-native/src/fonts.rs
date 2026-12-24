@@ -154,6 +154,11 @@ pub fn bold(text: impl Into<String>) -> RichText {
     RichText::new(text.into()).family(FontFamily::Name(BOLD.into())).variation("wght", BOLD_WEIGHT)
 }
 
+/// A bold FontId for painting text directly.
+pub fn bold_font_id(size: f32) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Name(BOLD.into()))
+}
+
 /// The same as a TextFormat (for Markdown).
 pub fn bold_format(mut f: egui::TextFormat) -> egui::TextFormat {
     f.font_id.family = FontFamily::Name(BOLD.into());

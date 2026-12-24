@@ -77,6 +77,7 @@ pub enum Modal {
     Server(Box<ServerForm>),
     NewPost { forum: String, title: String, body: String, tags: HashSet<String>, files: Vec<PendingFile>, busy: bool },
     Confirm { title: String, text: String, button: String, then: Option<Confirmed> },
+    Report { about: Value, title: String, note: String, reason: String, details: String },
 }
 
 /// What an invite box holds: a code, or a whole link to one.
@@ -188,26 +189,6 @@ impl App {
     fn server_changed(&mut self, sid: &str) {
         self.refresh_server(sid);
         self.refresh_servers();
-    }
-
-    pub fn copy_invite(&mut self, sid: &str) {
-        let code = self.details.get(sid).and_then(|d| d.server.vanity.clone().filter(|v| !v.is_empty()).or(d.server.invite_code.clone()));
-        match code {
-            Some(c) => {
-                self.ctx.copy_text(format!("{}/invite/{}", site(), c));
-                self.toast("Invite link copied");
-            }
-            None => {
-                let s = sid.to_string();
-                self.act("POST", format!("/servers/{}/invite", enc(sid)), None, move |app, v| {
-                    if let Some(c) = v["invite_code"].as_str() {
-                        app.ctx.copy_text(format!("{}/invite/{c}", site()));
-                        app.toast("Invite link copied");
-                    }
-                    app.refresh_server(&s);
-                });
-            }
-        }
     }
 
     pub fn leave_server(&mut self, sid: &str) {
@@ -518,6 +499,10 @@ impl App {
                     });
                 }
                 Modal::EditProfile(f) => keep = self.edit_profile_ui(ui, &t, f),
+                Modal::Report { about, title, note, reason, details } => {
+                    let (about, title, note) = (about.clone(), title.clone(), note.clone());
+                    keep = self.report_ui(ui, &t, &about, &title, &note, reason, details);
+                }
                 Modal::NewGroup { name, picked } => keep = self.new_group_ui(ui, &t, name, picked),
                 Modal::GroupSettings { id, name, add } => {
                     let id = id.clone();
@@ -1625,7 +1610,8 @@ impl App {
         let on = !list.iter().any(|x| x == id);
         if on { list.push(id.to_string()) } else { list.retain(|x| x != id) }
         let list = list.clone();
-        self.act("PATCH", "/me", Some(json!({ "settings": { "muted": list } })), move |app, _| app.toast(if on { "Muted" } else { "Unmuted" }));
+        let name = self.name_of_place(id);
+        self.act("PATCH", "/me", Some(json!({ "settings": { "muted": list } })), move |app, _| app.toast(&if on { format!("Muted {name}") } else { format!("Unmuted {name}") }));
     }
 
     pub fn join_room(&mut self, channel: &str, server: Option<&str>, name: &str) {

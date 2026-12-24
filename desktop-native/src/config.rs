@@ -23,6 +23,8 @@ pub struct Prefs {
     pub motion: String,
     /// Where the app was when it last registered jacesocial:// links (registered again if it moves).
     pub links_for: String,
+    /// Server categories you folded up (like the website's, kept on this computer).
+    pub collapsed: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -37,6 +39,7 @@ impl Default for Prefs {
             speakers: String::new(),
             motion: String::new(),
             links_for: String::new(),
+            collapsed: Vec::new(),
         }
     }
 }
