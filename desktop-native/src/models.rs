@@ -453,6 +453,8 @@ pub struct ServerItem {
     pub name: String,
     pub icon_url: Option<String>,
     pub unread: u32,
+    /// "owner" | "admin" | "member"
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

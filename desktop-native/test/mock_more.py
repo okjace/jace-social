@@ -36,6 +36,39 @@ m.CHANNELS[POST] = [
 m.FIXTURES[f"/channels/{m.GENERAL}/pins"] = {"messages": [m.CHANNELS[m.GENERAL][1]], "people": m.PEOPLE}
 m.CHANNELS[m.GENERAL][1]["pinned_at"] = m.at(30)
 
+# Discover, the Theme Store and staff Reports (server/components/Discover.tsx, Themes.tsx, Moderation.tsx)
+m.FIXTURES["/explore"] = {
+    "staff": False, "tags": ["minecraft", "survival", "art", "gaming", "official"],
+    "servers": [
+        {"id": m.SID, "name": "Jace Craft", "icon_url": None, "banner_url": None, "accent_color": "#3ddc84", "summary": "The official Jace server - news, help and friends.",
+         "tags": ["minecraft", "official"], "verified": True, "featured": True, "official": True, "members": 1240, "joined": True, "invite": None},
+        {"id": "d1" * 16, "name": "Build Club", "icon_url": None, "banner_url": None, "accent_color": "#b07cf0", "summary": "Show off your builds, weekly themes and contests.",
+         "tags": ["minecraft", "art"], "verified": True, "featured": False, "official": False, "members": 312, "joined": False, "invite": "build"},
+        {"id": "d2" * 16, "name": "Hardcore Nights", "icon_url": None, "banner_url": None, "accent_color": "#e0605a", "summary": "One life. Weekly hardcore runs, voice every Friday.",
+         "tags": ["survival", "gaming"], "verified": False, "featured": False, "official": False, "members": 88, "joined": False, "invite": "hc"},
+        {"id": "d3" * 16, "name": "Pixel Painters", "icon_url": None, "banner_url": None, "accent_color": "#4f8fd6", "summary": "Pixel art and map art, tips and critiques.",
+         "tags": ["art"], "verified": False, "featured": False, "official": False, "members": 1, "joined": False, "invite": "px"},
+    ],
+    "bots": [{"uuid": "e1" * 16, "name": "DiceBot", "avatar_url": None, "is_bot": True, "summary": "Roll dice, flip coins and pick random people.", "tags": ["games"],
+              "verified": True, "featured": False, "official": False}],
+    "apps": [{"id": "minecraft", "name": "Minecraft chat", "icon": "⛏", "summary": "Bridge a channel to your Minecraft server.",
+              "description": "Messages go both ways, with player heads and join and leave notes.", "tags": [], "verified": True}],
+}
+m.FIXTURES["/themes"] = {"staff": False, "themes": [
+    {"id": "th1", "name": "Sunset", "description": "Warm orange glass with pink glows.", "base": "dark", "css": "", "has_css": False,
+     "vars": {"--green": "#ff8a4c", "--glow-a-color": "#ff5fa2", "--glow-b-color": "#ffb347", "--bg": "#1a1210"},
+     "published": True, "verified": True, "removed": False, "installs": 214, "mine": False, "updated_at": m.at(500),
+     "author": {"uuid": m.ALEX, "name": "Alex", "avatar_url": None}},
+    {"id": "th2", "name": "Mint terminal", "description": "", "base": "terminal", "css": ":root { --green: #7affc1; }", "has_css": True, "vars": {},
+     "published": True, "verified": False, "removed": False, "installs": 3, "mine": True, "updated_at": m.at(50),
+     "author": {"uuid": m.ME, "name": "jace_deb", "avatar_url": None}},
+]}
+m.FIXTURES["/reports"] = {"open": 1, "people": {m.ALEX: {"uuid": m.ALEX, "name": "Alex", "display_name": None, "handle": "alex", "avatar_url": None},
+                                                m.STEVE: {"uuid": m.STEVE, "name": "Steve", "display_name": None, "handle": None, "avatar_url": None}},
+                          "reports": [{"id": 1, "kind": None, "reporter": m.ALEX, "target": m.STEVE, "scope": "c", "message_id": 2, "channel_id": m.GENERAL,
+                                       "server_id": m.SID, "excerpt": "who's online tonight?", "reason": "spam", "details": "keeps posting this",
+                                       "status": "open", "resolution": None, "resolved_by": None, "created_at": m.at(40)}]}
+
 
 
 class Handler(m.Handler):

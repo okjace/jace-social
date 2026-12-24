@@ -228,6 +228,9 @@ pub struct App {
     pub poly_unread: u32,
     pub appeals_unread: u32,
     pub reports_open: u32,
+    pub page_state: crate::ui_pages::PageState,
+    /// a theme you're trying on or editing (base, vars, css): shown until you stop
+    pub theme_try: Option<Value>,
     pub add_friend: String,
     pub start_at_login: bool,
     pub theme: Theme,
@@ -359,6 +362,8 @@ impl App {
             poly_unread: 0,
             appeals_unread: 0,
             reports_open: 0,
+            page_state: Default::default(),
+            theme_try: None,
             add_friend: String::new(),
             start_at_login: false,
             theme,
@@ -608,11 +613,19 @@ impl App {
             _ => {
                 // your theme's variables, then the :root variables in its CSS and in your custom CSS
                 // (the website applies them in that order, so later ones win)
-                let mut v = s.theme_vars.clone().unwrap_or_default();
-                for css in [s.theme_css.as_deref(), s.custom_css.as_deref()].into_iter().flatten() {
+                // a theme you're trying on (Theme Store "Try", the Theme editor) shows instead of yours
+                let (base, mut v, css) = match &self.theme_try {
+                    Some(tr) => (
+                        tr["base"].as_str().map(str::to_string),
+                        serde_json::from_value::<HashMap<String, String>>(tr["vars"].clone()).unwrap_or_default(),
+                        tr["css"].as_str().map(str::to_string),
+                    ),
+                    None => (s.theme.clone(), s.theme_vars.clone().unwrap_or_default(), s.theme_css.clone()),
+                };
+                for css in [css.as_deref(), s.custom_css.as_deref()].into_iter().flatten() {
                     v.extend(crate::theme::css_vars(css));
                 }
-                (s.theme.clone().unwrap_or_else(|| "dark".into()), s.accent.clone(), Some(v))
+                (base.unwrap_or_else(|| "dark".into()), s.accent.clone(), Some(v))
             }
         };
         let mut vars_sorted: Vec<_> = vars.iter().flatten().collect();
@@ -831,6 +844,13 @@ impl App {
         self.pins = None;
         self.forum = None;
         self.forums.clear();
+        self.page = None;
+        self.page_state = Default::default();
+        self.theme_try = None;
+        self.poly = None;
+        self.poly_unread = 0;
+        self.appeals_unread = 0;
+        self.reports_open = 0;
         self.posts.clear();
         self.typing.clear();
         if let Some(t) = &mut self.tray {
@@ -850,6 +870,50 @@ impl App {
     pub fn refresh_groups(&self) {
         self.spawn(|api| api.groups().ok().map(Msg::Groups));
     }
+    /// The website's extra sidebar entries: Poly+ (if it's on for you), and for Jace staff the open
+    /// reports and unread appeals. Quietly nothing when the server doesn't offer them.
+    pub fn refresh_extras(&mut self) {
+        let Some(me) = self.me.clone() else { return };
+        if me.is_bot != Some(true) {
+            self.spawn(|api| {
+                let r = api.call("GET", "/polyplus", None);
+                let after: After = Box::new(move |app, _| {
+                    if let Ok(v) = r {
+                        if v["linked"].as_bool() == Some(true) {
+                            app.act("GET", "/polyplus/chats", None, |app, c| {
+                                app.poly_unread = c["chats"].as_array().map(|a| a.iter().filter(|x| x["unread"].as_bool() == Some(true)).count() as u32).unwrap_or(0);
+                            });
+                        }
+                        app.poly = Some(v);
+                    }
+                });
+                Some(Msg::Acted(Ok(Value::Null), Some(after)))
+            });
+        }
+        if me.jace_staff == Some(true) {
+            self.spawn(|api| {
+                let r = api.call("GET", "/reports?status=open", None);
+                let after: After = Box::new(move |app, _| {
+                    if let Ok(v) = r {
+                        app.reports_open = v["open"].as_u64().unwrap_or(0) as u32;
+                    }
+                });
+                Some(Msg::Acted(Ok(Value::Null), Some(after)))
+            });
+        }
+        if me.appeals.as_deref().is_some_and(|a| a != "none") {
+            self.spawn(|api| {
+                let r = api.call("GET", "/appeals", None);
+                let after: After = Box::new(move |app, _| {
+                    if let Ok(v) = r {
+                        app.appeals_unread = v["appeals"].as_array().map(|a| a.iter().filter(|x| x["unread"].as_bool() == Some(true)).count() as u32).unwrap_or(0);
+                    }
+                });
+                Some(Msg::Acted(Ok(Value::Null), Some(after)))
+            });
+        }
+    }
+
     pub fn refresh_servers(&self) {
         self.spawn(|api| api.servers().ok().map(Msg::Servers));
     }
@@ -1531,6 +1595,7 @@ impl App {
                     self.refresh_theme(ctx);
                     if first {
                         self.refresh_all();
+                        self.refresh_extras();
                     }
                 }
                 Err(e) if e.status == 401 => self.expired(),
