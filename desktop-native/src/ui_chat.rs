@@ -221,7 +221,8 @@ impl App {
             out.divider_y = y + 6.0;
             y += 32.0;
         }
-        y += if header { 10.0 } else { 0.0 } + t.msg_gap;
+        let compact = self.me.as_ref().is_some_and(|m| m.settings.compact == Some(true));
+        y += if header { if compact { 4.0 } else { 10.0 } } else { 0.0 } + if compact { 0.0 } else { t.msg_gap };
         out.top = y;
         let sender = m.sender.clone().unwrap_or_default();
         let sender_name = if m.sender.is_some() { self.display_name(&sender) } else { "Jace Social".into() };
@@ -396,7 +397,9 @@ impl App {
             let c = &self.chats[&key];
             (c.messages.clone(), c.revealed.clone(), c.replies.clone(), c.loaded, c.loading_older, c.has_more)
         };
-        let extra = self.details.len() as u64 + self.people.len() as u64;
+        let compact = self.me.as_ref().is_some_and(|m| m.settings.compact == Some(true));
+        let show_avatars = self.me.as_ref().is_none_or(|m| m.settings.show_avatars != Some(false));
+        let extra = self.details.len() as u64 + self.people.len() as u64 + if compact { 1 << 40 } else { 0 };
         let mut heights = Vec::with_capacity(msgs.len());
         let mut fresh: Vec<(i64, RowLayout)> = vec![];
         {
@@ -466,7 +469,8 @@ impl App {
         if highlight.is_some() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
-        let tools = Tools { me: &me, can_react, can_pin, can_manage, highlight };
+        let developer = self.developer();
+        let tools = Tools { me: &me, developer, compact, show_avatars, can_react, can_pin, can_manage, highlight };
         let out = scroll.show_viewport(ui, |ui, vp| {
             ui.set_min_height(total);
             ui.set_min_width(width);
@@ -546,10 +550,13 @@ impl App {
                 }
             }
             // an invite link joins that server here; anything else opens in the browser
-            RowAction::Link(url) => match crate::links::invite_code(&url) {
-                Some(code) => self.join_invite(code),
-                None => crate::desktop::open_url(&url),
-            },
+            RowAction::Link(url) => self.open_link(&url),
+            RowAction::CopyId(id) => ctx.copy_text(id.to_string()),
+            RowAction::Report(id, sender) => {
+                let scope = if matches!(t, Target::Direct(_)) { "d" } else { "c" };
+                let name = self.name_of(&sender);
+                self.report(serde_json::json!({ "scope": scope, "message_id": id }), format!("Report {name}'s message"), "Jace Social's staff see this report and the message. They won't be told who sent it.".into());
+            }
             RowAction::Image(url) => self.lightbox = Some(url),
             RowAction::Reveal(id) => {
                 if let Some(c) = self.chats.get_mut(&key) {
@@ -605,7 +612,19 @@ impl App {
                 }
             }
         };
-        let can_send = self.chats[&key].perms.is_none_or(|p| p & 2 == 2 || p & 1073741824 != 0);
+        // muted on Jace Social by its staff: you can read, but not send
+        let modm = self.me.as_ref().and_then(|m| m.moderation.clone()).unwrap_or(serde_json::Value::Null);
+        let mod_muted = modm["muted"].as_bool() == Some(true);
+        let muted_note = if mod_muted {
+            format!(
+                "You're muted on Jace Social {}{} - you can read, but not send",
+                modm["mute_until"].as_str().map(|u| format!("until {}", time_label(u, false))).unwrap_or_else(|| "for good".into()),
+                modm["mute_reason"].as_str().map(|r| format!(" ({r})")).unwrap_or_default()
+            )
+        } else {
+            "You can't send messages here".into()
+        };
+        let can_send = !mod_muted && self.chats[&key].perms.is_none_or(|p| p & 2 == 2 || p & 1073741824 != 0);
         let reply_name = self.chats[&key].reply_to.and_then(|id| {
             let c = &self.chats[&key];
             c.messages.iter().find(|m| m.id == id).map(|m| m.sender.as_deref().map(|s| self.display_name(s)).unwrap_or_default())
@@ -722,7 +741,7 @@ impl App {
                 let w = ui.available_width() - 70.0;
                 let te = egui::TextEdit::multiline(&mut chat.draft)
                     .id(id)
-                    .hint_text(if can_send { placeholder.as_str() } else { "You can't send messages here" })
+                    .hint_text(if can_send { placeholder.as_str() } else { muted_note.as_str() })
                     .desired_rows(1)
                     .desired_width(w)
                     .frame(egui::Frame::NONE)
@@ -835,6 +854,9 @@ pub fn fit_in(size: Vec2, r: Rect) -> Rect {
 
 pub struct Tools<'a> {
     me: &'a str,
+    developer: bool,
+    compact: bool,
+    show_avatars: bool,
     can_react: bool,
     can_pin: bool,
     can_manage: bool,
@@ -843,6 +865,8 @@ pub struct Tools<'a> {
 }
 
 pub enum RowAction {
+    Report(i64, String),
+    CopyId(i64),
     Edit(i64),
     Pin(i64),
     Reply(i64),
@@ -871,8 +895,58 @@ fn paint_row(
     let o = rect.min.to_vec2();
     let row_rect = Rect::from_min_max(pos2(rect.min.x, rect.min.y + l.top - 2.0), rect.max);
     let id = ui.id().with(("msg", m.id));
-    let resp = ui.interact(row_rect, id, Sense::hover());
+    let resp = ui.interact(row_rect, id, Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &l.accessible));
+    if !l.system {
+        let mine = m.sender.as_deref() == Some(me);
+        resp.context_menu(|ui| {
+            ui.set_min_width(180.0);
+            if ui.button("↩  Reply").clicked() {
+                actions.push(RowAction::Reply(m.id));
+                ui.close();
+            }
+            if can_react {
+                ui.horizontal(|ui| {
+                    for e in QUICK.iter().take(6) {
+                        if ui.add(egui::Button::new(egui::RichText::new(*e).size(17.0)).frame(false)).clicked() {
+                            actions.push(RowAction::React(m.id, e.to_string()));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            if mine && m.persona.is_none() && ui.button("✏  Edit").clicked() {
+                actions.push(RowAction::Edit(m.id));
+                ui.close();
+            }
+            if tools.can_pin && ui.button(if m.pinned_at.is_some() { "📌  Unpin" } else { "📌  Pin" }).clicked() {
+                actions.push(RowAction::Pin(m.id));
+                ui.close();
+            }
+            if ui.button("⧉  Copy text").clicked() {
+                actions.push(RowAction::Copy(m.body.clone()));
+                ui.close();
+            }
+            if let Some(s) = m.sender.as_deref().filter(|s| *s != me) {
+                if ui.button("👤  Profile").clicked() {
+                    actions.push(RowAction::Person(s.to_string()));
+                    ui.close();
+                }
+            }
+            if tools.developer && ui.button("#  Copy message ID").clicked() {
+                actions.push(RowAction::CopyId(m.id));
+                ui.close();
+            }
+            if !mine && m.sender.as_deref().is_some_and(|s| s != crate::app::JACE_BOT) && ui.button("🚩  Report message").clicked() {
+                actions.push(RowAction::Report(m.id, m.sender.clone().unwrap_or_default()));
+                ui.close();
+            }
+            if (mine || tools.can_manage) && ui.button(egui::RichText::new("🗑  Delete").color(t.red)).clicked() {
+                actions.push(RowAction::Delete(m.id));
+                ui.close();
+            }
+        });
+    }
     let hovered = ui.rect_contains_pointer(row_rect);
     let p = ui.painter();
     if let Some(g) = &l.divider {
@@ -902,8 +976,12 @@ fn paint_row(
     }
     // avatar on the first message of a group
     if l.name.is_some() {
-        let ar = Rect::from_min_size(rect.min + vec2(16.0, l.top + if l.reply.is_some() { l.reply.as_ref().unwrap().0.size().y + 3.0 } else { 0.0 }), vec2(40.0, 40.0));
-        avatar(ui, images, t, ar, m.sender.as_deref(), None);
+        // compact mode: small pictures; "Show pictures" off: none (the space stays, like the website)
+        let side = if tools.compact { 24.0 } else { 40.0 };
+        let ar = Rect::from_min_size(rect.min + vec2(16.0 + (40.0 - side) / 2.0, l.top + if l.reply.is_some() { l.reply.as_ref().unwrap().0.size().y + 3.0 } else { 0.0 }), vec2(side, side));
+        if tools.show_avatars {
+            avatar(ui, images, t, ar, m.sender.as_deref(), None);
+        }
         let r = ui.interact(ar, id.with("av"), Sense::click());
         if r.clicked() {
             if let Some(s) = &m.sender {
@@ -1034,6 +1112,13 @@ fn paint_row(
             list.push(("📌", if m.pinned_at.is_some() { "Unpin" } else { "Pin" }));
         }
         list.push(("⧉", "Copy text"));
+        let reportable = !mine && m.sender.as_deref().is_some_and(|s| s != crate::app::JACE_BOT);
+        if reportable {
+            list.push(("🚩", "Report"));
+        }
+        if tools.developer {
+            list.push(("#", "Copy message ID"));
+        }
         if mine || tools.can_manage {
             list.push(("🗑", "Delete"));
         }
@@ -1058,6 +1143,8 @@ fn paint_row(
                     "Delete" => actions.push(RowAction::Delete(m.id)),
                     "Edit" => actions.push(RowAction::Edit(m.id)),
                     "Pin" | "Unpin" => actions.push(RowAction::Pin(m.id)),
+                    "Report" => actions.push(RowAction::Report(m.id, m.sender.clone().unwrap_or_default())),
+                    "Copy message ID" => actions.push(RowAction::CopyId(m.id)),
                     _ => {}
                 }
             }

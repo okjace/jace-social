@@ -392,3 +392,25 @@ mod register_tests {
         assert_eq!(q, "jace-social-native-links.desktop");
     }
 }
+
+/// A link's host, lower case, without "www." ("" when it isn't a web link).
+pub fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map(|x| x.1).unwrap_or("");
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = host.rsplit_once('@').map(|x| x.1).unwrap_or(host);
+    let host = host.split(':').next().unwrap_or("");
+    host.to_lowercase().trim_start_matches("www.").to_string()
+}
+
+/// Jace Social's own sites: links to them never warn.
+pub const OWN_HOSTS: &[&str] = &["social.jace.company", "jace-social.vercel.app", "okjace.github.io", "jace-store-deb.vercel.app"];
+
+#[cfg(test)]
+mod host_tests {
+    #[test]
+    fn hosts() {
+        assert_eq!(super::host_of("https://www.Example.com/a?b"), "example.com");
+        assert_eq!(super::host_of("http://user@x.org:8080/"), "x.org");
+        assert_eq!(super::host_of("mailto:a@b"), "");
+    }
+}

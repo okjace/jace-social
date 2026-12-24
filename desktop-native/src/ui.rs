@@ -124,6 +124,15 @@ impl eframe::App for App {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("people"), std::sync::Arc::new(people)));
         let screen = ui.max_rect();
         self.theme.paint_backdrop(ui.painter(), screen);
+        // your background picture (Settings -> Appearance), covering the window behind the panels
+        if let Some(bg) = self.me.as_ref().and_then(|m| m.settings.background.clone()).filter(|b| !b.is_empty() && self.prefs.appearance == "account") {
+            if let Some((tex, size)) = self.images.get(&bg, 2048) {
+                let k = (screen.width() / size.x).max(screen.height() / size.y);
+                let img = Rect::from_center_size(screen.center(), size * k);
+                let uv = Rect::from_min_max(pos2((screen.min.x - img.min.x) / img.width(), (screen.min.y - img.min.y) / img.height()), pos2((screen.max.x - img.min.x) / img.width(), (screen.max.y - img.min.y) / img.height()));
+                ui.painter().image(tex, screen, uv, Color32::WHITE);
+            }
+        }
         let title = match self.unread_total() {
             0 => desktop::APP_NAME.to_string(),
             n => format!("({n}) {}", desktop::APP_NAME),

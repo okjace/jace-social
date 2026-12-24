@@ -78,6 +78,8 @@ pub enum Modal {
     NewPost { forum: String, title: String, body: String, tags: HashSet<String>, files: Vec<PendingFile>, busy: bool },
     Confirm { title: String, text: String, button: String, then: Option<Confirmed> },
     Report { about: Value, title: String, note: String, reason: String, details: String },
+    /// "Leaving Jace Social": where a link goes, before it opens (Settings -> Links & privacy)
+    Leaving { url: String, trust: bool },
 }
 
 /// What an invite box holds: a code, or a whole link to one.
@@ -305,7 +307,7 @@ impl App {
                             for l in links {
                                 let text = if l.label.is_empty() { l.url.clone() } else { l.label.clone() };
                                 if ui.link(text).on_hover_text(&l.url).clicked() {
-                                    desktop::open_url(&l.url);
+                                    self.open_link(&l.url);
                                 }
                             }
                         });
@@ -390,10 +392,25 @@ impl App {
                                 app.friend_action(move |api| api.remove_friend(&u));
                             });
                         }
+                        let muted = self.is_muted(&uuid);
+                        if ui.button(if muted { "🔔 Unmute" } else { "🔕 Mute" }).on_hover_text("No sounds or badges for their messages").clicked() {
+                            self.toggle_mute(&uuid);
+                        }
                         if ui.button("Copy ID").on_hover_text("For bots and support").clicked() {
                             ui.ctx().copy_text(uuid.clone());
                         }
+                        if uuid != crate::app::JACE_BOT && ui.add(egui::Button::new("🚩").frame(false)).on_hover_text("Report").clicked() {
+                            let name = p.shown_name().to_string();
+                            self.profile = None;
+                            self.report(json!({ "uuid": uuid }), format!("Report {name}"), format!("Jace Social's staff see this (not {name})."));
+                        }
                     });
+                    // Jace staff: what's on them, and mute or ban for a while or for good
+                    if self.me.as_ref().is_some_and(|m| m.jace_staff == Some(true)) && data.as_ref().is_some_and(|d| !d.is_you) {
+                        ui.add_space(8.0);
+                        let name = p.shown_name().to_string();
+                        self.moderation_panel(ui, &t, &uuid, &name);
+                    }
                 });
             });
         });
@@ -477,6 +494,7 @@ impl App {
             ui.set_width(match &m {
                 Modal::Server(_) => 640.0,
                 Modal::Confirm { .. } => 380.0,
+                Modal::Leaving { .. } => 440.0,
                 _ => 480.0,
             });
             match &mut m {
@@ -499,6 +517,35 @@ impl App {
                     });
                 }
                 Modal::EditProfile(f) => keep = self.edit_profile_ui(ui, &t, f),
+                Modal::Leaving { url, trust } => {
+                    heading(ui, &t, "Leaving Jace Social");
+                    ui.label(RichText::new("This link goes to a website outside Jace Social. Only open it if you trust it.").color(t.muted));
+                    ui.add_space(6.0);
+                    egui::Frame::new().fill(t.glass_soft_fill()).stroke(Stroke::new(1.0, t.glass_line())).corner_radius(t.radius).inner_margin(10).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(egui::Label::new(RichText::new(url.as_str()).monospace()).wrap());
+                    });
+                    ui.add_space(6.0);
+                    let host = crate::links::host_of(url);
+                    ui.checkbox(trust, format!("Trust {host} from now on"));
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Go back").clicked() {
+                            keep = false;
+                        }
+                        if ui.add(crate::ui_settings::primary(&t, "Visit site")).clicked() {
+                            if *trust && !host.is_empty() {
+                                let mut list = self.me.as_ref().and_then(|m| m.settings.trusted_domains.clone()).unwrap_or_default();
+                                if !list.contains(&host) {
+                                    list.push(host.clone());
+                                }
+                                self.set_setting(json!({ "trusted_domains": list }));
+                            }
+                            crate::desktop::open_url(url);
+                            keep = false;
+                        }
+                    });
+                }
                 Modal::Report { about, title, note, reason, details } => {
                     let (about, title, note) = (about.clone(), title.clone(), note.clone());
                     keep = self.report_ui(ui, &t, &about, &title, &note, reason, details);

@@ -231,6 +231,7 @@ pub struct App {
     pub page_state: crate::ui_pages::PageState,
     /// a theme you're trying on or editing (base, vars, css): shown until you stop
     pub theme_try: Option<Value>,
+    pub modp: crate::ui_side::ModPanel,
     pub add_friend: String,
     pub start_at_login: bool,
     pub theme: Theme,
@@ -364,6 +365,7 @@ impl App {
             reports_open: 0,
             page_state: Default::default(),
             theme_try: None,
+            modp: Default::default(),
             add_friend: String::new(),
             start_at_login: false,
             theme,
@@ -630,7 +632,7 @@ impl App {
         };
         let mut vars_sorted: Vec<_> = vars.iter().flatten().collect();
         vars_sorted.sort();
-        let key = format!("{name}|{accent:?}|{vars_sorted:?}|{system_light}|{}|{:?}", self.prefs.zoom, s.font_scale);
+        let key = format!("{name}|{accent:?}|{vars_sorted:?}|{system_light}|{}|{:?}|{:?}|{:?}", self.prefs.zoom, s.font_scale, s.background, s.background_opacity);
         if key == self.theme_key {
             return;
         }
@@ -638,6 +640,13 @@ impl App {
         let mut t = Theme::build(&name, system_light, accent.as_deref(), vars.as_ref());
         if let Some(fs) = s.font_scale.filter(|f| *f > 0.5 && *f < 2.0) {
             t.font_size *= fs;
+        }
+        // a background picture: the panels go see-through (background_opacity is how solid they stay)
+        if self.prefs.appearance == "account" && s.background.as_deref().is_some_and(|b| !b.is_empty()) {
+            let a = s.background_opacity.unwrap_or(0.8).clamp(0.2, 1.0);
+            t.glass = a;
+            t.glass_strong = (a + 0.1).min(1.0);
+            t.glass_soft = (a * 0.8).max(0.15);
         }
         t.apply(ctx, self.prefs.zoom);
         if t.font != self.font_key {

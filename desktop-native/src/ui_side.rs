@@ -109,6 +109,27 @@ impl App {
         });
     }
 
+    /// Open a link from a message: an invite joins here; with "Warn me before opening links" on,
+    /// sites that aren't Jace Social's or ones you trust ask first (the website's LinkGuard).
+    pub fn open_link(&mut self, url: &str) {
+        if let Some(code) = crate::links::invite_code(url) {
+            self.join_invite(code);
+            return;
+        }
+        let host = crate::links::host_of(url);
+        if host.is_empty() {
+            return;
+        }
+        let s = self.me.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        let trusted = s.trusted_domains.clone().unwrap_or_default();
+        let safe = crate::links::OWN_HOSTS.contains(&host.as_str()) || trusted.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
+        if s.link_warning == Some(false) || safe {
+            crate::desktop::open_url(url);
+        } else {
+            self.modal = Some(Modal::Leaving { url: url.to_string(), trust: false });
+        }
+    }
+
     pub fn developer(&self) -> bool {
         self.me.as_ref().is_some_and(|m| m.settings.developer == Some(true))
     }
@@ -528,5 +549,113 @@ impl App {
             }
         });
         keep
+    }
+}
+
+/// Staff's Mute / Ban box on a profile (Moderation.tsx ModerationPanel).
+#[derive(Default)]
+pub struct ModPanel {
+    pub uuid: String,
+    pub status: Option<Value>,
+    pub form: Option<&'static str>,
+    pub dur: String,
+    pub reason: String,
+    pub jace: bool,
+}
+
+const DURATIONS: &[(&str, &str)] = &[("10m", "10 minutes"), ("1h", "1 hour"), ("6h", "6 hours"), ("1d", "1 day"), ("3d", "3 days"), ("1w", "1 week"), ("30d", "30 days"), ("forever", "For good")];
+
+impl App {
+    pub(crate) fn moderation_panel(&mut self, ui: &mut egui::Ui, t: &Theme, uuid: &str, name: &str) {
+        if self.modp.uuid != uuid {
+            self.modp = ModPanel { uuid: uuid.to_string(), dur: "1d".into(), ..Default::default() };
+            let u = uuid.to_string();
+            self.act("GET", format!("/moderation?uuid={}", crate::api::enc(uuid)), None, move |app, v| {
+                if app.modp.uuid == u {
+                    app.modp.status = Some(v);
+                }
+            });
+        }
+        let Some(s) = self.modp.status.clone() else { return };
+        let from = |k: &Value| match k.as_str() {
+            Some("staff") => " · by staff".to_string(),
+            Some("jace") => " · by their Jace account".to_string(),
+            Some("automod") => " · by Jace's auto moderation".to_string(),
+            Some(x) => format!(" · by {x}"),
+            None => String::new(),
+        };
+        let until = |k: &Value| k.as_str().map(|x| format!("until {}", crate::ui_chat::time_label(x, false))).unwrap_or_else(|| "for good".into());
+        crate::ui_settings::card(ui, t, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(bold("Moderation"));
+                if s["banned"].as_bool() == Some(true) {
+                    ui.label(RichText::new(format!("Banned {}{}", until(&s["ban_until"]), from(&s["ban_from"]))).color(t.red));
+                }
+                if s["muted"].as_bool() == Some(true) {
+                    ui.label(RichText::new(format!("Muted {}{}", until(&s["mute_until"]), from(&s["mute_from"]))).color(t.yellow));
+                }
+                let n = s["reports"].as_i64().unwrap_or(0);
+                ui.label(crate::ui_settings::small(t, format!("{n} report{} · auto moderation blocked {} in 30 days", if n == 1 { "" } else { "s" }, s["automod_blocks_30d"].as_i64().unwrap_or(0))));
+            });
+            let reasons: Vec<&str> = [s["ban_reason"].as_str(), s["mute_reason"].as_str()].into_iter().flatten().collect();
+            if !reasons.is_empty() {
+                ui.label(crate::ui_settings::small(t, reasons.join(" · ")));
+            }
+            let uuid = uuid.to_string();
+            let act = move |app: &mut App, action: &str, extra: Value| {
+                let mut body = json!({ "uuid": uuid, "action": action });
+                if let (Some(b), Some(e)) = (body.as_object_mut(), extra.as_object()) {
+                    b.extend(e.clone());
+                }
+                app.act("POST", "/moderation", Some(body), |app, v| {
+                    if let Some(e) = v["jace_error"].as_str() {
+                        app.toast(&format!("Done here, but Jace said: {e}"));
+                    }
+                    app.modp.uuid.clear();
+                });
+            };
+            if let Some(form) = self.modp.form {
+                ui.horizontal_wrapped(|ui| {
+                    let shown = DURATIONS.iter().find(|d| d.0 == self.modp.dur).map(|d| d.1).unwrap_or("1 day");
+                    egui::ComboBox::from_id_salt("mod-dur").selected_text(shown).show_ui(ui, |ui| {
+                        for (v, l) in DURATIONS {
+                            ui.selectable_value(&mut self.modp.dur, v.to_string(), *l);
+                        }
+                    });
+                    ui.add(egui::TextEdit::singleline(&mut self.modp.reason).hint_text("Reason (they see it)").char_limit(400).desired_width(200.0));
+                    if s["jace_linked"].as_bool() == Some(true) {
+                        ui.checkbox(&mut self.modp.jace, "Their Jace account too");
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.modp.form = None;
+                    }
+                    let label = if form == "ban" { format!("Ban {name}") } else { format!("Mute {name}") };
+                    let b = if form == "ban" { crate::ui_settings::danger(t, &label) } else { crate::ui_settings::primary(t, &label) };
+                    if ui.add(b).clicked() {
+                        let extra = json!({ "duration": self.modp.dur, "reason": self.modp.reason, "jace": self.modp.jace });
+                        act(self, form, extra);
+                    }
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    if s["muted"].as_bool() == Some(true) {
+                        if ui.button("Unmute").clicked() {
+                            act(self, "unmute", json!({ "jace": s["mute_from"].as_str() == Some("jace") }));
+                        }
+                    } else if ui.button("🔇 Mute…").clicked() {
+                        self.modp.form = Some("mute");
+                        self.modp.dur = "1d".into();
+                    }
+                    if s["banned"].as_bool() == Some(true) {
+                        if ui.button("Unban").clicked() {
+                            act(self, "unban", json!({ "jace": s["ban_from"].as_str() == Some("jace") }));
+                        }
+                    } else if ui.add(crate::ui_settings::danger(t, "⛔ Ban…")).clicked() {
+                        self.modp.form = Some("ban");
+                        self.modp.dur = "forever".into();
+                    }
+                });
+            }
+        });
     }
 }
