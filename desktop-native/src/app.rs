@@ -232,6 +232,10 @@ pub struct App {
     /// a theme you're trying on or editing (base, vars, css): shown until you stop
     pub theme_try: Option<Value>,
     pub modp: crate::ui_side::ModPanel,
+    /// the Jace bot's chat: its tabs (chat, announcements, docs, broadcast), their data, AI or a person
+    pub jace_tab: String,
+    pub jace: crate::ui_pages::PageState,
+    pub jace_mode: Option<String>,
     pub add_friend: String,
     pub start_at_login: bool,
     pub theme: Theme,
@@ -366,6 +370,9 @@ impl App {
             page_state: Default::default(),
             theme_try: None,
             modp: Default::default(),
+            jace_tab: "chat".into(),
+            jace: Default::default(),
+            jace_mode: None,
             add_friend: String::new(),
             start_at_login: false,
             theme,
@@ -856,6 +863,9 @@ impl App {
         self.page = None;
         self.page_state = Default::default();
         self.theme_try = None;
+        self.jace_tab = "chat".into();
+        self.jace = Default::default();
+        self.jace_mode = None;
         self.poly = None;
         self.poly_unread = 0;
         self.appeals_unread = 0;
@@ -921,6 +931,20 @@ impl App {
                 Some(Msg::Acted(Ok(Value::Null), Some(after)))
             });
         }
+    }
+
+    /// GET something without a toast when it fails (things an older server may not have).
+    pub fn get_quiet(&self, path: impl Into<String>, then: impl FnOnce(&mut App, Value) + Send + 'static) {
+        let path = path.into();
+        self.spawn(move |api| {
+            let r = api.call("GET", &path, None);
+            let after: After = Box::new(move |app, _| {
+                if let Ok(v) = r {
+                    then(app, v);
+                }
+            });
+            Some(Msg::Acted(Ok(Value::Null), Some(after)))
+        });
     }
 
     pub fn refresh_servers(&self) {

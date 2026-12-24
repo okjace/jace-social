@@ -100,6 +100,13 @@ impl App {
                     self.show_pins(c);
                 } else if step == "newserver" {
                     self.modal = Some(crate::ui_more::Modal::NewServer { join: false, name: String::new(), code: String::new(), preview: None, busy: false });
+                } else if let Some(rest) = step.strip_prefix("channelsettings:") {
+                    // channelsettings:<channel>@<server>
+                    let (cid, sid) = rest.split_once('@').unwrap_or((rest, ""));
+                    let ch = self.details.get(sid).and_then(|d| d.channels.iter().find(|c| c.id == cid).cloned());
+                    if let Some(c) = ch {
+                        self.edit_channel(sid, &c);
+                    }
                 } else if let Some(rest) = step.strip_prefix("serversettings:") {
                     // serversettings:<server> or serversettings:<tab>@<server>
                     use crate::ui_more::ServerTab::*;

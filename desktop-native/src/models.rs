@@ -552,6 +552,18 @@ pub struct ServerDetail {
     pub members: Vec<Person>,
     pub voice: Vec<VoiceState>,
     pub onboarded: Option<bool>,
+    /// channel permission overrides (a role's or member's allow / deny bits in one channel)
+    pub overrides: Vec<Override>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Override {
+    pub channel_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub allow: i64,
+    pub deny: i64,
 }
 
 /// Permission bits (server/lib/permbits.ts).

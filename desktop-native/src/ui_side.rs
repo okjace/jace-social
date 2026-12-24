@@ -138,7 +138,7 @@ impl App {
     pub fn edit_channel(&mut self, sid: &str, c: &Channel) {
         self.server_settings(sid, crate::ui_more::ServerTab::Channels);
         if let Some(Modal::Server(f)) = &mut self.modal {
-            f.channel = Some(crate::ui_more::ChannelEdit { id: c.id.clone(), name: c.name.clone(), topic: c.topic.clone().unwrap_or_default(), slowmode: c.slowmode.unwrap_or(0).to_string() });
+            f.channel = Some(crate::ui_more::ChannelEdit::of(c));
         }
     }
 
@@ -655,6 +655,118 @@ impl App {
                         self.modp.dur = "forever".into();
                     }
                 });
+            }
+        });
+    }
+}
+
+impl App {
+    /// A channel's Permissions (ChannelSettings.tsx): Private, then each role or member's
+    /// allow / inherit / deny for every permission, saved with PUT /channels/{id}/overrides.
+    pub(crate) fn channel_permissions(&mut self, ui: &mut egui::Ui, t: &Theme, e: &mut crate::ui_more::ChannelEdit, c: &Channel, d: &crate::models::ServerDetail) {
+        use crate::models::perm;
+        let sid = d.server.id.clone();
+        let overrides: Vec<crate::models::Override> = d.overrides.iter().filter(|o| o.channel_id == c.id).cloned().collect();
+        let Some(everyone) = d.roles.iter().find(|r| r.is_default == Some(true)).cloned() else { return };
+        ui.label(bold("Permissions"));
+        let path = format!("/channels/{}/overrides", crate::api::enc(&c.id));
+        let refresh = move |app: &mut App| app.refresh_server(&sid);
+        let ev = overrides.iter().find(|o| o.target_type == "role" && o.target_id == everyone.id).cloned().unwrap_or_default();
+        let mut private = ev.deny & perm::VIEW != 0;
+        if ui.checkbox(&mut private, "Private: only the roles and members below can see it").changed() {
+            let deny = if private { ev.deny | perm::VIEW } else { ev.deny & !perm::VIEW };
+            let r = refresh.clone();
+            self.act("PUT", path.clone(), Some(json!({ "target_type": "role", "target_id": everyone.id, "allow": ev.allow & !perm::VIEW, "deny": deny })), move |app, _| r(app));
+        }
+        // who: @everyone first, then everyone with an override
+        let mut targets: Vec<(String, String, String)> = vec![("role".into(), everyone.id.clone(), "@everyone".into())];
+        for o in &overrides {
+            if o.target_type == "role" && o.target_id == everyone.id {
+                continue;
+            }
+            let label = if o.target_type == "role" {
+                d.roles.iter().find(|r| r.id == o.target_id).map(|r| r.name.clone()).unwrap_or_else(|| "deleted role".into())
+            } else {
+                format!("👤 {}", d.members.iter().find(|m| m.uuid == o.target_id).map(|m| m.shown_name().to_string()).unwrap_or_else(|| "someone".into()))
+            };
+            targets.push((o.target_type.clone(), o.target_id.clone(), label));
+        }
+        let sel = e.target.clone().filter(|(ty, id)| targets.iter().any(|x| x.0 == *ty && x.1 == *id)).unwrap_or((targets[0].0.clone(), targets[0].1.clone()));
+        ui.horizontal_wrapped(|ui| {
+            for (ty, id, label) in &targets {
+                if ui.selectable_label(sel.0 == *ty && sel.1 == *id, label).clicked() {
+                    e.target = Some((ty.clone(), id.clone()));
+                    e.draft = None;
+                }
+            }
+            egui::ComboBox::from_id_salt(("add-ov", &c.id)).selected_text("＋ Add role or member").show_ui(ui, |ui| {
+                ui.label(crate::ui_settings::small(t, "Roles"));
+                for r in d.roles.iter().filter(|r| r.is_default != Some(true) && !targets.iter().any(|x| x.1 == r.id)) {
+                    if ui.selectable_label(false, &r.name).clicked() {
+                        e.target = Some(("role".into(), r.id.clone()));
+                        let rf = refresh.clone();
+                        self.act("PUT", path.clone(), Some(json!({ "target_type": "role", "target_id": r.id, "allow": 0, "deny": 0 })), move |app, _| rf(app));
+                    }
+                }
+                ui.label(crate::ui_settings::small(t, "Members"));
+                for m in d.members.iter().filter(|m| !targets.iter().any(|x| x.1 == m.uuid)) {
+                    if ui.selectable_label(false, m.shown_name()).clicked() {
+                        e.target = Some(("member".into(), m.uuid.clone()));
+                        let rf = refresh.clone();
+                        self.act("PUT", path.clone(), Some(json!({ "target_type": "member", "target_id": m.uuid, "allow": 0, "deny": 0 })), move |app, _| rf(app));
+                    }
+                }
+            });
+        });
+        let current = overrides.iter().find(|o| o.target_type == sel.0 && o.target_id == sel.1).map(|o| (o.allow, o.deny)).unwrap_or((0, 0));
+        let (mut allow, mut deny) = e.draft.unwrap_or(current);
+        let voice_bits = perm::VIEW | perm::CONNECT | perm::SPEAK | perm::STREAM | perm::MANAGE_CHANNELS | perm::MANAGE_ROLES;
+        let editable = if d.owner { i64::MAX } else { d.perms.unwrap_or(0) };
+        for (bit, name) in perm::NAMED {
+            let fits = match c.kind() {
+                "voice" | "stage" => bit & voice_bits != 0,
+                "category" => true,
+                _ => bit & (perm::CONNECT | perm::SPEAK | perm::STREAM) == 0,
+            };
+            if !fits || bit == perm::ADMIN {
+                continue;
+            }
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(vec2(170.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_width(170.0);
+                    ui.label(name);
+                });
+                let state = if allow & bit != 0 { 1 } else if deny & bit != 0 { -1 } else { 0 };
+                ui.add_enabled_ui(editable & bit != 0 || perm::has(editable, perm::ADMIN), |ui| {
+                    for (v, label, col) in [(-1, "✕", t.red), (0, "/", t.muted), (1, "✓", Color32::from_rgb(0x3d, 0xdc, 0x84))] {
+                        let on = state == v;
+                        let b = egui::Button::new(RichText::new(label).color(if on { Color32::WHITE } else { col })).fill(if on { col } else { Color32::TRANSPARENT }).min_size(vec2(28.0, 20.0));
+                        if ui.add(b).on_hover_text(match v { -1 => "Deny", 1 => "Allow", _ => "Inherit (from roles)" }).clicked() {
+                            allow &= !bit;
+                            deny &= !bit;
+                            if v == 1 {
+                                allow |= bit;
+                            } else if v == -1 {
+                                deny |= bit;
+                            }
+                            e.draft = Some((allow, deny));
+                        }
+                    }
+                });
+            });
+        }
+        ui.horizontal(|ui| {
+            if ui.add_enabled(e.draft.is_some(), crate::ui_settings::primary(t, "Save permissions")).clicked() {
+                let rf = refresh.clone();
+                self.act("PUT", path.clone(), Some(json!({ "target_type": sel.0, "target_id": sel.1, "allow": allow, "deny": deny })), move |app, _| rf(app));
+                e.draft = None;
+            }
+            let is_everyone = sel.0 == "role" && sel.1 == everyone.id;
+            if !is_everyone && overrides.iter().any(|o| o.target_id == sel.1) && ui.add(crate::ui_settings::danger(t, "Remove")).clicked() {
+                let rf = refresh.clone();
+                self.act("DELETE", format!("{path}?target_type={}&target_id={}", sel.0, crate::api::enc(&sel.1)), None, move |app, _| rf(app));
+                e.target = None;
+                e.draft = None;
             }
         });
     }

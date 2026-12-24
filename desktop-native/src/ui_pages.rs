@@ -1354,10 +1354,212 @@ impl App {
         });
     }
 
+    // ------------------------------------------------------------- the Jace bot's chat
+
+    /// The tabs in the Jace bot chat's header, and "Talk to a person" / "Back to the AI".
+    pub fn jace_tabs(&mut self, ui: &mut egui::Ui, t: &Theme) {
+        let Some(me) = self.me.clone() else { return };
+        let is_bot = me.uuid == crate::app::JACE_BOT;
+        if self.jace_mode.is_none() && !is_bot {
+            self.jace_mode = Some("ai".into());
+            self.get_quiet("/jace-bot/thread", |app, v| app.jace_mode = v["mode"].as_str().map(str::to_string));
+        }
+        ui.add_space(10.0);
+        let mut tabs = vec![("chat", "💬 Chat"), ("announcements", "📢 Announcements"), ("docs", "📖 Docs")];
+        if me.jace_staff == Some(true) {
+            tabs.push(("broadcast", "📣 Broadcast"));
+        }
+        for (id, label) in tabs {
+            if chip(ui, t, label, self.jace_tab == id).clicked() && self.jace_tab != id {
+                self.jace_tab = id.to_string();
+                self.jace = PageState::default();
+            }
+        }
+        if !is_bot && self.jace_tab == "chat" {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let ai = self.jace_mode.as_deref() != Some("human");
+                if ui.button(if ai { "🙋 Talk to a person" } else { "🤖 Back to the AI" }).clicked() {
+                    self.act("POST", "/jace-bot/thread", Some(json!({ "human": ai })), |app, v| app.jace_mode = v["mode"].as_str().map(str::to_string));
+                }
+            });
+        }
+    }
+
+    pub fn jace_pane(&mut self, ui: &mut egui::Ui, rect: Rect, t: &Theme) {
+        let staff = self.me.as_ref().is_some_and(|m| m.jace_staff == Some(true));
+        let tab = self.jace_tab.clone();
+        if tab == "broadcast" {
+            std::mem::swap(&mut self.page_state, &mut self.jace);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(20.0)), |ui| {
+                ui.label(small(t, "A message from the Jace bot in everyone's chat with it. Unlike an announcement, it isn't listed in Announcements."));
+            });
+            self.broadcast_body(ui, Rect::from_min_max(rect.min + vec2(0.0, 30.0), rect.max), t);
+            std::mem::swap(&mut self.page_state, &mut self.jace);
+            return;
+        }
+        let path = if tab == "docs" { "/jace-bot/docs" } else { "/jace-bot/announcements" };
+        if self.jace.asked != path {
+            self.jace.asked = path.to_string();
+            self.jace.data = None;
+            let p = path.to_string();
+            self.act("GET", path, None, move |app, v| {
+                if app.jace.asked == p {
+                    app.jace.data = Some(v);
+                }
+            });
+        }
+        let reload = |app: &mut App| app.jace.asked.clear();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(20.0, 14.0))), |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                if tab == "announcements" {
+                    if staff {
+                        card(ui, t, |ui| {
+                            ui.label(bold("New announcement"));
+                            ui.add(egui::TextEdit::multiline(&mut self.jace.text).hint_text("What's new?").desired_rows(3).desired_width(f32::INFINITY).char_limit(4000));
+                            ui.horizontal(|ui| {
+                                let text = self.jace.text.trim().to_string();
+                                if ui.add_enabled(!text.is_empty(), primary(t, "Post to everyone")).clicked() {
+                                    self.ask("Post this?", "It also goes to everyone on Jace Social as a message from the Jace bot.", "Post", move |app| {
+                                        app.act("POST", "/jace-bot/announcements", Some(json!({ "body": text })), move |app, _| {
+                                            app.jace.text.clear();
+                                            reload(app);
+                                        });
+                                    });
+                                }
+                                ui.label(small(t, "Shows here and is sent to everyone as a message."));
+                            });
+                        });
+                        ui.add_space(6.0);
+                    }
+                    let Some(d) = self.jace.data.clone() else {
+                        ui.spinner();
+                        return;
+                    };
+                    let list = d["announcements"].as_array().cloned().unwrap_or_default();
+                    if list.is_empty() {
+                        ui.label(RichText::new("No announcements yet.").color(t.muted));
+                    }
+                    for a in list {
+                        card(ui, t, |ui| {
+                            ui.horizontal(|ui| {
+                                let sent = a["sent_to"].as_i64().filter(|n| staff && *n > 0).map(|n| format!(" · sent to {n}")).unwrap_or_default();
+                                ui.label(small(t, format!("{}{sent}", crate::ui_chat::time_label(a["created_at"].as_str().unwrap_or(""), false))));
+                                if staff {
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.small_button("🗑").on_hover_text("Remove from this list").clicked() {
+                                            let id = a["id"].as_i64().unwrap_or(0);
+                                            self.ask("Remove it from Announcements?", "Messages already sent stay.", "Remove", move |app| {
+                                                app.act("DELETE", format!("/jace-bot/announcements?id={id}"), None, move |app, _| reload(app));
+                                            });
+                                        }
+                                    });
+                                }
+                            });
+                            ui.add(egui::Label::new(a["body"].as_str().unwrap_or("")).wrap());
+                        });
+                        ui.add_space(6.0);
+                    }
+                } else {
+                    // Docs: the list, one doc, or (staff) editing one
+                    if let Some(edit) = self.jace.sub.as_mut() {
+                        card(ui, t, |ui| {
+                            ui.label(bold(if edit["id"].is_string() { "Edit doc" } else { "New doc" }));
+                            let mut title = edit["title"].as_str().unwrap_or("").to_string();
+                            if ui.add(egui::TextEdit::singleline(&mut title).hint_text("Title").char_limit(120).desired_width(f32::INFINITY)).changed() {
+                                edit["title"] = json!(title);
+                            }
+                            let mut body = edit["body"].as_str().unwrap_or("").to_string();
+                            if ui.add(egui::TextEdit::multiline(&mut body).hint_text("Write it in Markdown (**bold**, lists, links)…").desired_rows(14).desired_width(f32::INFINITY).char_limit(20000)).changed() {
+                                edit["body"] = json!(body);
+                            }
+                            let mut pos = edit["position"].as_i64().unwrap_or(0);
+                            ui.horizontal(|ui| {
+                                ui.label("Order");
+                                if ui.add(egui::DragValue::new(&mut pos)).changed() {
+                                    edit["position"] = json!(pos);
+                                }
+                            });
+                            ui.label(small(t, "The Jace AI answers questions from these Docs."));
+                        });
+                        let e = self.jace.sub.clone().unwrap_or(Value::Null);
+                        ui.horizontal(|ui| {
+                            if ui.add_enabled(!e["title"].as_str().unwrap_or("").trim().is_empty(), primary(t, "Save")).clicked() {
+                                let method = if e["id"].is_string() { "PATCH" } else { "POST" };
+                                self.act(method, "/jace-bot/docs", Some(e.clone()), move |app, _| {
+                                    app.jace.sub = None;
+                                    reload(app);
+                                });
+                            }
+                            if ui.button("Cancel").clicked() {
+                                self.jace.sub = None;
+                            }
+                            if let Some(id) = e["id"].as_str().map(str::to_string) {
+                                if ui.add(danger(t, "Delete")).clicked() {
+                                    let title = e["title"].as_str().unwrap_or("").to_string();
+                                    self.ask(&format!("Delete \"{title}\"?"), "The Jace AI stops using it.", "Delete", move |app| {
+                                        app.act("DELETE", format!("/jace-bot/docs?id={}", enc(&id)), None, move |app, _| {
+                                            app.jace.sub = None;
+                                            app.jace.open = None;
+                                            reload(app);
+                                        });
+                                    });
+                                }
+                            }
+                        });
+                        return;
+                    }
+                    let Some(d) = self.jace.data.clone() else {
+                        ui.spinner();
+                        return;
+                    };
+                    let docs = d["docs"].as_array().cloned().unwrap_or_default();
+                    if let Some(doc) = self.jace.open.clone().and_then(|id| docs.iter().find(|x| x["id"].as_str() == Some(id.as_str())).cloned()) {
+                        ui.horizontal(|ui| {
+                            if ui.button("← All docs").clicked() {
+                                self.jace.open = None;
+                            }
+                            if staff && ui.button("✎ Edit").clicked() {
+                                self.jace.sub = Some(json!({ "id": doc["id"], "title": doc["title"], "body": doc["body"], "position": doc["position"] }));
+                            }
+                        });
+                        crate::ui_settings::h2(ui, t, doc["title"].as_str().unwrap_or(""));
+                        card(ui, t, |ui| {
+                            ui.add(egui::Label::new(doc["body"].as_str().unwrap_or("")).wrap());
+                        });
+                        return;
+                    }
+                    if staff && ui.add(primary(t, "＋ New doc")).clicked() {
+                        self.jace.sub = Some(json!({ "title": "", "body": "", "position": docs.len() + 1 }));
+                    }
+                    if docs.is_empty() {
+                        ui.label(RichText::new("No docs yet.").color(t.muted));
+                    }
+                    for doc in docs {
+                        let id = doc["id"].as_str().unwrap_or("").to_string();
+                        let (r, resp) = crate::ui::list_row(ui, t, 52.0, false, ("doc", &id));
+                        let g = crate::fonts::bold_galley(ui.painter(), doc["title"].as_str().unwrap_or("").to_string(), t.font_size, t.text);
+                        ui.painter().galley(r.min + vec2(12.0, 8.0), g, t.text);
+                        let preview: String = doc["body"].as_str().unwrap_or("").chars().filter(|c| !"*`#_>~".contains(*c)).take(110).collect();
+                        ui.painter().text(pos2(r.min.x + 12.0, r.min.y + 38.0), Align2::LEFT_CENTER, format!("{}…", preview.replace('\n', " ")), FontId::proportional(t.font_size * 0.8), t.muted);
+                        if resp.clicked() {
+                            self.jace.open = Some(id);
+                        }
+                    }
+                    ui.add_space(6.0);
+                    ui.label(small(t, "Can't find it? Ask in the Chat tab."));
+                }
+            });
+        });
+    }
+
     // -------------------------------------------------------------------- Broadcast
 
     fn broadcast_page(&mut self, ui: &mut egui::Ui, rect: Rect, t: &Theme) {
         let body = page_head(ui, t, rect, "📣 Broadcast", "A message from the Jace bot to everyone");
+        self.broadcast_body(ui, body, t);
+    }
+
+    fn broadcast_body(&mut self, ui: &mut egui::Ui, body: Rect, t: &Theme) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(body.shrink(20.0)), |ui| {
             ui.label(RichText::new("Everyone on Jace Social gets this as a direct message from the Jace bot. Use it rarely.").color(t.muted));
             ui.add(egui::TextEdit::multiline(&mut self.page_state.text).hint_text("What's new?").desired_rows(6).desired_width(f32::INFINITY).char_limit(4000));

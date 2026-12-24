@@ -43,6 +43,26 @@ pub struct ChannelEdit {
     pub name: String,
     pub topic: String,
     pub slowmode: String,
+    pub parent: String,
+    pub limit: u32,
+    /// Permissions: which role or member (type, id) is picked, and unsaved allow / deny bits
+    pub target: Option<(String, String)>,
+    pub draft: Option<(i64, i64)>,
+}
+
+impl ChannelEdit {
+    pub fn of(c: &Channel) -> ChannelEdit {
+        ChannelEdit {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            topic: c.topic.clone().unwrap_or_default(),
+            slowmode: c.slowmode.unwrap_or(0).to_string(),
+            parent: c.parent_id.clone().unwrap_or_default(),
+            limit: c.user_limit.unwrap_or(0),
+            target: None,
+            draft: None,
+        }
+    }
 }
 
 pub struct RoleEdit {
@@ -1282,7 +1302,7 @@ impl App {
                         });
                     }
                     if !editing && ui.button("Edit").clicked() {
-                        f.channel = Some(ChannelEdit { id: c.id.clone(), name: c.name.clone(), topic: c.topic.clone().unwrap_or_default(), slowmode: c.slowmode.unwrap_or(0).to_string() });
+                        f.channel = Some(ChannelEdit::of(&c));
                     }
                 });
             });
@@ -1294,14 +1314,40 @@ impl App {
                             ui.label("Name");
                             ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(220.0));
                         });
-                        if c.kind() != "category" {
+                        if c.kind() != "category" && c.kind() != "voice" {
                             ui.horizontal(|ui| {
                                 ui.label("Topic");
                                 ui.add(egui::TextEdit::singleline(&mut e.topic).desired_width(360.0));
                             });
+                        }
+                        if !matches!(c.kind(), "category" | "voice" | "stage" | "forum" | "media") {
                             ui.horizontal(|ui| {
-                                ui.label("Slowmode (seconds)");
-                                ui.add(egui::TextEdit::singleline(&mut e.slowmode).desired_width(60.0));
+                                ui.label("Slowmode (time between someone's messages)");
+                                let secs: u32 = e.slowmode.trim().parse().unwrap_or(0);
+                                let label = |v: u32| match v { 0 => "Off".to_string(), v if v < 60 => format!("{v} seconds"), v if v < 3600 => format!("{} minutes", v / 60), v => format!("{} hours", v / 3600) };
+                                egui::ComboBox::from_id_salt(("slow", &c.id)).selected_text(label(secs)).show_ui(ui, |ui| {
+                                    for v in [0u32, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600] {
+                                        if ui.selectable_label(secs == v, label(v)).clicked() {
+                                            e.slowmode = v.to_string();
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                        if c.kind() == "voice" {
+                            let none = e.limit == 0;
+                            ui.add(egui::Slider::new(&mut e.limit, 0..=8).text(if none { "User limit: none" } else { "User limit" }));
+                        }
+                        if c.kind() != "category" {
+                            let cats: Vec<&Channel> = d.channels.iter().filter(|x| x.kind() == "category").collect();
+                            ui.horizontal(|ui| {
+                                ui.label("Category");
+                                egui::ComboBox::from_id_salt(("parent", &c.id)).selected_text(cats.iter().find(|x| x.id == e.parent).map(|x| x.name.clone()).unwrap_or_else(|| "No category".into())).show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut e.parent, String::new(), "No category");
+                                    for x in &cats {
+                                        ui.selectable_value(&mut e.parent, x.id.clone(), &x.name);
+                                    }
+                                });
                             });
                         }
                         ui.horizontal(|ui| {
@@ -1310,6 +1356,8 @@ impl App {
                                 if c.kind() != "category" {
                                     body["topic"] = json!(e.topic.trim());
                                     body["slowmode"] = json!(e.slowmode.trim().parse::<u32>().unwrap_or(0));
+                                    body["user_limit"] = json!(e.limit);
+                                    body["parent_id"] = if e.parent.is_empty() { Value::Null } else { json!(e.parent) };
                                 }
                                 let s = sid.clone();
                                 self.act("PATCH", format!("/channels/{}", enc(&e.id)), Some(body), move |app, _| app.refresh_server(&s));
@@ -1319,6 +1367,11 @@ impl App {
                                 done = true;
                             }
                         });
+                        if perm::has(d.perms.unwrap_or(0), perm::MANAGE_ROLES) || d.owner {
+                            ui.add_space(6.0);
+                            ui.separator();
+                            self.channel_permissions(ui, t, e, &c, d);
+                        }
                     });
                 }
                 if done {

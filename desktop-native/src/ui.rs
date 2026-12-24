@@ -644,6 +644,10 @@ impl App {
                         self.open_profile(u);
                     }
                     ui.label(RichText::new(p.short_activity()).color(t.muted).size(t.font_size * 0.8));
+                    if u == crate::app::JACE_BOT {
+                        self.jace_tabs(ui, &t);
+                        return;
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if p.is_bot != Some(true) && self.friends.friends.iter().any(|f| f.uuid == *u) {
                             let busy = self.calls.dm_peer().is_some();
@@ -702,6 +706,10 @@ impl App {
             });
         });
         let body = Rect::from_min_max(pos2(rect.min.x, head.max.y), rect.max);
+        if target == Target::Direct(crate::app::JACE_BOT.into()) && self.jace_tab != "chat" {
+            self.jace_pane(ui, body, &t);
+            return;
+        }
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| self.chat_view(ui, &target));
     }
 
