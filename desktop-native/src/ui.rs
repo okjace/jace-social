@@ -489,7 +489,7 @@ impl App {
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Button::new(RichText::new("⚙").size(18.0)).frame(false)).on_hover_text("Settings").clicked() {
-                        self.settings_open = true;
+                        self.open_settings(None);
                     }
                 });
             });
@@ -776,6 +776,10 @@ impl App {
             self.forum_view(ui, rect, &f);
             return;
         }
+        if let (Some(p), None) = (self.page.clone(), &self.open) {
+            self.page_view(ui, rect, p);
+            return;
+        }
         let Some(target) = self.open.clone() else {
             if self.view == View::Home {
                 self.friends_page(ui, rect);
@@ -977,164 +981,7 @@ impl App {
                 self.lightbox = None;
             }
         }
-        if self.settings_open {
-            let mut switch_to: Option<String> = None;
-            let mut remove: Option<String> = None;
-            crate::motion::grow_modal(&ctx, egui::Id::new("settings"));
-            let modal = egui::Modal::new(egui::Id::new("settings")).show(&ctx, |ui| {
-                ui.set_width(460.0);
-                ui.label(bold("Settings").size(t.font_size * 1.3));
-                egui::ScrollArea::vertical().max_height(screen.height() - 160.0).show(ui, |ui| {
-                    ui.add_space(8.0);
-                    ui.label(bold("Accounts").color(t.muted).size(t.font_size * 0.8));
-                    let me = self.me_uuid();
-                    for a in self.accounts.accounts.clone() {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
-                            avatar_raw(ui, &mut self.images, &t, r, &a.name, a.avatar_url.as_deref(), &a.uuid, None);
-                            ui.label(if a.uuid == me { bold(&a.name) } else { RichText::new(&a.name) });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if a.uuid == me {
-                                    ui.label(RichText::new("in use").color(t.muted).size(12.0));
-                                } else {
-                                    if ui.small_button("Sign out").clicked() {
-                                        remove = Some(a.uuid.clone());
-                                    }
-                                    if ui.small_button("Switch").clicked() {
-                                        switch_to = Some(a.uuid.clone());
-                                    }
-                                }
-                            });
-                        });
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button("＋ Add an account").clicked() {
-                            self.add_account();
-                        }
-                        if ui.button("Edit my profile").clicked() {
-                            self.settings_open = false;
-                            self.edit_profile();
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(bold("Appearance").color(t.muted).size(t.font_size * 0.8));
-                    let before = self.prefs.clone();
-                    egui::ComboBox::from_label("Theme")
-                        .selected_text(match self.prefs.appearance.as_str() {
-                            "glass" => "Glass (dark)",
-                            "light" => "Light",
-                            "dark" => "Dark",
-                            _ => "My Jace Social theme",
-                        })
-                        .show_ui(ui, |ui| {
-                            for (v, l) in [("account", "My Jace Social theme"), ("glass", "Glass (dark)"), ("light", "Light"), ("dark", "Dark")] {
-                                ui.selectable_value(&mut self.prefs.appearance, v.to_string(), l);
-                            }
-                        });
-                    ui.add(egui::Slider::new(&mut self.prefs.zoom, 0.7..=1.6).text("Zoom").step_by(0.05));
-                    let motion_label = |m: &str| match m {
-                        "on" => "On",
-                        "off" => "Off",
-                        _ => "Follow my account and computer",
-                    };
-                    egui::ComboBox::from_label("Animations").selected_text(motion_label(&self.prefs.motion)).show_ui(ui, |ui| {
-                        for m in ["", "on", "off"] {
-                            ui.selectable_value(&mut self.prefs.motion, m.to_string(), motion_label(m));
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(bold("Voice").color(t.muted).size(t.font_size * 0.8));
-                    let (mics, outs) = self.calls.devices();
-                    egui::ComboBox::from_label("Microphone")
-                        .selected_text(if self.prefs.mic.is_empty() { "Default".to_string() } else { short(&self.prefs.mic, 36) })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.prefs.mic, String::new(), "Default");
-                            for d in mics {
-                                ui.selectable_value(&mut self.prefs.mic, d.clone(), d);
-                            }
-                        });
-                    egui::ComboBox::from_label("Speakers")
-                        .selected_text(if self.prefs.speakers.is_empty() { "Default".to_string() } else { short(&self.prefs.speakers, 36) })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.prefs.speakers, String::new(), "Default");
-                            for d in outs {
-                                ui.selectable_value(&mut self.prefs.speakers, d.clone(), d);
-                            }
-                        });
-                    ui.add_space(8.0);
-                    ui.label(bold("This computer").color(t.muted).size(t.font_size * 0.8));
-                    let mut sal = self.start_at_login;
-                    if ui.checkbox(&mut sal, "Start Jace Social when I sign in to my computer").changed() {
-                        self.set_start_at_login(sal);
-                    }
-                    ui.checkbox(&mut self.prefs.close_to_tray, "Closing the window keeps Jace Social running in the tray");
-                    ui.checkbox(&mut self.prefs.notifications, "Show notifications for new messages");
-                    ui.label(RichText::new("Your account's notification settings (mentions only, muted chats, Do Not Disturb) apply too.").color(t.muted).size(12.0));
-                    ui.checkbox(&mut self.prefs.check_updates, "Look for updates");
-                    ui.horizontal(|ui| {
-                        if ui.button("Check for updates now").clicked() {
-                            self.check_for_update(true);
-                        }
-                        if self.update.is_some() && ui.button("Update and restart").clicked() {
-                            self.apply_update();
-                        }
-                    });
-                    if cfg!(any(target_os = "linux", windows)) {
-                        let r = ui.button("Open invite links in this app").on_hover_text("jacesocial:// links from invite pages (\"Open in the desktop app\") open here");
-                        if r.clicked() {
-                            self.register_links(true);
-                        }
-                    }
-                    ui.add_space(8.0);
-                    ui.label(bold("Account").color(t.muted).size(t.font_size * 0.8));
-                    if let Some(me) = &self.me {
-                        let handle = me.handle.as_deref().map(|h| format!(" (@{h})")).unwrap_or_default();
-                        ui.label(format!("Signed in as {}{handle}", me.shown_name()));
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.button("More settings (website)").on_hover_text("Privacy, sounds, connections, bots, the Theme Store…").clicked() {
-                            desktop::open_url(&format!("{}/app", site()));
-                        }
-                        if ui.add(egui::Button::new(RichText::new("Sign out").color(t.red))).clicked() {
-                            self.sign_out();
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(format!("Jace Social for desktop (native) {}", env!("CARGO_PKG_VERSION"))).color(t.muted).size(12.0));
-                    if before.appearance != self.prefs.appearance
-                        || before.zoom != self.prefs.zoom
-                        || before.close_to_tray != self.prefs.close_to_tray
-                        || before.notifications != self.prefs.notifications
-                        || before.check_updates != self.prefs.check_updates
-                        || before.mic != self.prefs.mic
-                        || before.speakers != self.prefs.speakers
-                        || before.motion != self.prefs.motion
-                    {
-                        self.prefs.save();
-                        if before.mic != self.prefs.mic || before.speakers != self.prefs.speakers {
-                            self.calls.set_devices(&self.prefs.mic, &self.prefs.speakers);
-                        }
-                    }
-                });
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.add(egui::Button::new(bold("Done").color(t.on_accent)).fill(t.accent)).clicked() {
-                        ui.close();
-                    }
-                });
-            });
-            if modal.should_close() {
-                self.settings_open = false;
-            }
-            if let Some(u) = switch_to {
-                self.settings_open = false;
-                self.switch_account(&u);
-            }
-            if let Some(u) = remove {
-                self.accounts.remove(&u);
-                self.accounts.save();
-            }
-        }
+        self.settings_window(&ctx, screen);
         self.more_overlays(ui);
         if let Some((msg, at)) = &self.toast {
             // rises and fades in, fades out at the end (4 s)
@@ -1155,6 +1002,16 @@ impl App {
             p.galley(r.center() - g.size() / 2.0, g, t.text.gamma_multiply(k));
         }
     }
+}
+
+/// The website's BotTag: "BOT" on blue, or "✓ OFFICIAL" on the accent for the Jace bot.
+pub fn bot_tag(ui: &mut egui::Ui, t: &Theme, official: bool) -> egui::Response {
+    let (text, bg, fg) = if official { ("✓ OFFICIAL", t.accent, t.on_accent) } else { ("BOT", t.blue, Color32::WHITE) };
+    let g = crate::fonts::bold_galley(ui.painter(), text.into(), 10.0, fg);
+    let (r, resp) = ui.allocate_exact_size(g.size() + vec2(10.0, 2.0), Sense::hover());
+    ui.painter().rect_filled(r, 4.0, bg);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, fg);
+    resp.on_hover_text(if official { "The official Jace Social bot" } else { "A bot" })
 }
 
 pub fn short(s: &str, n: usize) -> String {

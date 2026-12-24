@@ -84,6 +84,18 @@ pub enum View {
     Server(String),
 }
 
+/// Pages beside your chats (the website's other views): shown in the main panel until you open a chat.
+#[derive(PartialEq, Clone, Debug)]
+pub enum Page {
+    /// servers, bots, apps or themes
+    Discover(String),
+    FindPeople,
+    Reports,
+    Appeals(Option<String>),
+    PolyPlus,
+    Broadcast,
+}
+
 #[derive(PartialEq, Clone, Copy, Debug)]
 pub enum FriendsTab {
     Online,
@@ -205,6 +217,9 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     pub lightbox: Option<String>,
     pub settings_open: bool,
+    pub settings_ui: crate::ui_settings::SettingsUi,
+    pub page: Option<Page>,
+    font_key: String,
     pub add_friend: String,
     pub start_at_login: bool,
     pub theme: Theme,
@@ -216,7 +231,7 @@ pub struct App {
     sink: Sink,
     pub focused: bool,
     hidden: bool,
-    quitting: bool,
+    pub(crate) quitting: bool,
     start_hidden: bool,
     last_presence: Option<Instant>,
     /// coalesced refreshes: what -> when it may run
@@ -329,6 +344,9 @@ impl App {
             toast: None,
             lightbox: None,
             settings_open: false,
+            settings_ui: Default::default(),
+            page: None,
+            font_key: String::new(),
             add_friend: String::new(),
             start_at_login: false,
             theme,
@@ -488,12 +506,82 @@ impl App {
         if cfg!(target_os = "macos") { pick() } else { std::thread::spawn(pick); }
     }
 
+    /// Pick any one file of some kinds (sounds, themes...), up to `max` bytes.
+    pub fn pick_file(&self, title: &'static str, kind: &'static str, exts: &'static [&'static str], max: usize, then: impl FnOnce(&mut App, PendingFile) + Send + 'static) {
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        let then: Box<dyn FnOnce(&mut App, PendingFile) + Send> = Box::new(then);
+        let pick = move || {
+            let Some(p) = rfd::FileDialog::new().set_title(title).add_filter(kind, exts).pick_file() else { return };
+            let Some(f) = read_files(vec![p], 0).into_iter().next() else { return };
+            if f.data.len() > max {
+                let _ = tx.send(Msg::Toast(format!("That file is too big ({} MB at most)", max >> 20)));
+            } else {
+                let after: After = Box::new(move |app, _| then(app, f));
+                let _ = tx.send(Msg::Acted(Ok(Value::Null), Some(after)));
+            }
+            ctx.request_repaint();
+        };
+        if cfg!(target_os = "macos") { pick() } else { std::thread::spawn(pick); }
+    }
+
     fn api_err(&mut self, e: ApiError) {
         if e.status == 401 {
             self.expired();
         } else {
             self.toast(e.message);
         }
+    }
+
+    // ---------------------------------------------------------------------- settings
+
+    /// Change settings that follow you (PATCH /me {settings}, like the website's useSettings):
+    /// shown right away, saved in the background.
+    pub fn set_setting(&mut self, patch: Value) {
+        let Some(me) = &mut self.me else { return };
+        if let (Ok(mut cur), Some(p)) = (serde_json::to_value(&me.settings), patch.as_object()) {
+            for (k, v) in p {
+                cur[k] = v.clone();
+            }
+            if let Ok(s) = serde_json::from_value(cur) {
+                me.settings = s;
+            }
+        }
+        self.sync_sounds();
+        self.act("PATCH", "/me", Some(serde_json::json!({ "settings": patch })), |_, _| {});
+    }
+
+    /// Your ringtone, calling sound and speakers, for the call engine.
+    pub fn sync_sounds(&self) {
+        if let Some(me) = &self.me {
+            crate::sounds::set_call_sounds(me.settings.ringtone.as_deref(), me.settings.calling_sound.as_deref());
+        }
+        crate::sounds::set_speakers(&self.prefs.speakers);
+    }
+
+    /// A new message's sound, following your settings like the website's messageSound: Sounds off,
+    /// Do Not Disturb, "notify me about", muted chats, and "Play it" (always / except in the chat
+    /// you're looking at / only when away / never).
+    pub fn message_sound(&self, in_open_chat: bool, important: bool, mute: &[String]) {
+        let Some(me) = &self.me else { return };
+        let s = &me.settings;
+        if s.sounds == Some(false) || me.status == "dnd" || s.notify.as_deref() == Some("none") {
+            return;
+        }
+        if s.notify.as_deref() == Some("mentions") && !important {
+            return;
+        }
+        if !important && mute.iter().any(|m| s.muted.iter().flatten().any(|x| x == m)) {
+            return;
+        }
+        let here = !self.hidden && self.ctx.input(|i| i.focused);
+        match s.message_sound_when.as_deref().unwrap_or("always") {
+            "never" => return,
+            "away" if here => return,
+            "other_chats" if here && in_open_chat => return,
+            _ => {}
+        }
+        crate::sounds::play_once(s.message_sound.as_deref(), crate::sounds::Kind::Message);
     }
 
     // ------------------------------------------------------------------------- theme
@@ -505,7 +593,15 @@ impl App {
             "glass" => ("dark".to_string(), None, None),
             "light" => ("light".to_string(), None, None),
             "dark" => ("midnight".to_string(), None, None),
-            _ => (s.theme.clone().unwrap_or_else(|| "dark".into()), s.accent.clone(), s.theme_vars.clone()),
+            _ => {
+                // your theme's variables, then the :root variables in its CSS and in your custom CSS
+                // (the website applies them in that order, so later ones win)
+                let mut v = s.theme_vars.clone().unwrap_or_default();
+                for css in [s.theme_css.as_deref(), s.custom_css.as_deref()].into_iter().flatten() {
+                    v.extend(crate::theme::css_vars(css));
+                }
+                (s.theme.clone().unwrap_or_else(|| "dark".into()), s.accent.clone(), Some(v))
+            }
         };
         let mut vars_sorted: Vec<_> = vars.iter().flatten().collect();
         vars_sorted.sort();
@@ -519,6 +615,25 @@ impl App {
             t.font_size *= fs;
         }
         t.apply(ctx, self.prefs.zoom);
+        if t.font != self.font_key {
+            self.font_key = t.font.clone();
+            let css = t.font.clone();
+            if let Some(family) = crate::fonts::google_family(&css) {
+                self.spawn(move |_| {
+                    let f = crate::fonts::fetch_google(&family);
+                    let after: After = Box::new(move |app, _| {
+                        if app.font_key == css {
+                            crate::fonts::install_with(&app.ctx, f.as_ref());
+                        }
+                    });
+                    Some(Msg::Acted(Ok(Value::Null), Some(after)))
+                });
+            } else if css.contains("monospace") {
+                crate::fonts::install_with(ctx, Some(&crate::fonts::ThemeFont::Mono));
+            } else {
+                crate::fonts::install_with(ctx, None);
+            }
+        }
         self.theme = t;
         self.theme_gen += 1;
         for c in self.chats.values_mut() {
@@ -775,6 +890,7 @@ impl App {
 
     pub fn open_chat(&mut self, t: Target) {
         self.forum = None;
+        self.page = None;
         let key = t.key();
         let fresh = !self.chats.get(&key).is_some_and(|c| c.loaded);
         self.chats.entry(key.clone()).or_insert_with(|| Chat::new(t.clone()));
@@ -791,6 +907,7 @@ impl App {
         self.view = View::Server(id.to_string());
         self.open = None;
         self.forum = None;
+        self.page = None;
         if let Some(c) = self.last_channel.get(id).cloned() {
             match c.strip_prefix("forum:") {
                 Some(f) => self.open_forum(f),
@@ -1388,6 +1505,7 @@ impl App {
                         }
                     }
                     self.me = Some(me);
+                    self.sync_sounds();
                     self.phase = Phase::Ready;
                     self.refresh_theme(ctx);
                     if first {
@@ -1741,6 +1859,9 @@ impl App {
                         self.mark_read(&t);
                     }
                 }
+                if from != me {
+                    self.message_sound(self.open.as_ref() == Some(&t), true, &[from.clone()]);
+                }
                 if !self.is_open_and_seen(&t) {
                     let name = e.str("name").unwrap_or("A friend").to_string();
                     let id = e.payload.get("id").and_then(|v| v.as_i64());
@@ -1768,6 +1889,10 @@ impl App {
                     }
                 }
                 let is_new = !e.bool("edited") && !e.bool("deleted") && !e.bool("reacted");
+                if is_new && e.str("name").is_some() && e.str("from").is_some_and(|f| f != me) {
+                    let mute: Vec<String> = [Some(cid.clone()), server.clone()].into_iter().flatten().collect();
+                    self.message_sound(self.open.as_ref() == Some(&t), e.bool("mentioned") || server.is_none(), &mute);
+                }
                 if is_new && e.str("from") != Some(me.as_str()) && !self.is_open_and_seen(&t) {
                     if let Some(name) = e.str("name").map(str::to_string) {
                         let mentioned = e.bool("mentioned");

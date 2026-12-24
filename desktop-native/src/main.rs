@@ -15,6 +15,7 @@ mod fonts;
 mod images;
 mod links;
 mod motion;
+mod sounds;
 mod live;
 mod markdown;
 mod models;
@@ -24,6 +25,8 @@ mod theme;
 mod ui;
 mod ui_chat;
 mod ui_more;
+mod ui_pages;
+mod ui_settings;
 mod update;
 
 use eframe::egui;

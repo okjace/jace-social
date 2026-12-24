@@ -113,7 +113,15 @@ impl App {
                 } else if step == "wait" {
                     // leave the screen as it is (an invite link given at start, say)
                 } else if step == "settings" {
-                    self.settings_open = true;
+                    self.open_settings(None);
+                } else if let Some(tab) = step.strip_prefix("settings:") {
+                    use crate::ui_settings::STab::*;
+                    let t = match tab { "appearance" => Appearance, "sounds" => Sounds, "status" => Status, "notifications" => Notifications, "links" => Links, "accounts" => Accounts, "bots" => Bots, "advanced" => Advanced, "computer" => Computer, "voice" => Voice, _ => Profile };
+                    self.open_settings(Some(t));
+                } else if let Some(p) = step.strip_prefix("page:") {
+                    use crate::app::Page;
+                    let page = match p { "people" => Page::FindPeople, "reports" => Page::Reports, "appeals" => Page::Appeals(None), "poly" => Page::PolyPlus, "broadcast" => Page::Broadcast, other => Page::Discover(other.to_string()) };
+                    self.go_page(page);
                 } else if step == "signin" {
                     self.phase = Phase::SignedOut;
                 }

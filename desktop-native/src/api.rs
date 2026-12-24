@@ -370,6 +370,16 @@ impl Api {
     }
 }
 
+/// A public file by URL, without an Api (sounds).
+pub fn fetch_bytes(url: &str, limit: u64) -> Option<Vec<u8>> {
+    let url = if url.starts_with('/') { format!("{}{}", site(), url) } else { url.to_string() };
+    let mut resp = agent().get(&url).call().ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.body_mut().with_config().limit(limit).read_to_vec().ok()
+}
+
 fn decode<T: DeserializeOwned>(v: Value) -> Res<T> {
     serde_json::from_value(v).map_err(|e| ApiError { status: 0, message: format!("Unexpected answer from Jace Social ({e})") })
 }

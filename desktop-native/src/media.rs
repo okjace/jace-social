@@ -465,87 +465,15 @@ fn open_speakers(d: &cpal::Device, incoming: Arc<Mutex<HashMap<String, Incoming>
 
 // ----------------------------------------------------------------------------- tones
 
-/// Ringing and calling sounds, played on their own (no microphone needed).
+/// Ringing and calling sounds (your ringtone and calling sound, src/sounds.rs), on their own.
 pub struct Tone {
-    stop: Arc<AtomicBool>,
+    _p: crate::sounds::Playing,
 }
 
 impl Tone {
-    /// incoming: a two-note ring every 2 s; outgoing: a soft beep every 3 s.
     pub fn start(incoming: bool, speakers: &str) -> Tone {
-        let stop = Arc::new(AtomicBool::new(false));
-        let s2 = stop.clone();
-        let speakers = speakers.to_string();
-        std::thread::Builder::new()
-            .name("call-tone".into())
-            .spawn(move || {
-                let host = cpal::default_host();
-                let Some(d) = pick(host.output_devices().ok(), &speakers, host.default_output_device()) else { return };
-                let Ok(cfg) = d.default_output_config() else { return };
-                if cfg.sample_format() != cpal::SampleFormat::F32 && cfg.sample_format() != cpal::SampleFormat::I16 {
-                    return;
-                }
-                let rate = cfg.sample_rate() as f32;
-                let channels = cfg.channels() as usize;
-                let mut t: u64 = 0;
-                let period = if incoming { 2.0 } else { 3.0 };
-                let mut sample = move || {
-                    let secs = t as f32 / rate;
-                    t += 1;
-                    let p = secs % period;
-                    let (on, f) = if incoming {
-                        if p < 0.4 { (true, 880.0) } else if p < 0.8 { (true, 660.0) } else { (false, 0.0) }
-                    } else if p < 1.0 {
-                        (true, 440.0)
-                    } else {
-                        (false, 0.0)
-                    };
-                    if !on {
-                        return 0.0;
-                    }
-                    let env = (p * 30.0).min(1.0) * ((if incoming { 0.4 } else { 1.0 } - p % 0.4).max(0.0) * 30.0).min(1.0);
-                    let env = if incoming { env } else { (p * 30.0).min(1.0) * ((1.0 - p) * 30.0).min(1.0) };
-                    (secs * f * std::f32::consts::TAU).sin() * 0.18 * env
-                };
-                let stream = if cfg.sample_format() == cpal::SampleFormat::F32 {
-                    d.build_output_stream::<f32, _, _>(
-                        cfg.config(),
-                        move |data: &mut [f32], _| {
-                            for f in data.chunks_mut(channels) {
-                                let s = sample();
-                                f.iter_mut().for_each(|x| *x = s);
-                            }
-                        },
-                        |_| {},
-                        None,
-                    )
-                } else {
-                    d.build_output_stream::<i16, _, _>(
-                        cfg.config(),
-                        move |data: &mut [i16], _| {
-                            for f in data.chunks_mut(channels) {
-                                let s = (sample() * 32767.0) as i16;
-                                f.iter_mut().for_each(|x| *x = s);
-                            }
-                        },
-                        |_| {},
-                        None,
-                    )
-                };
-                let Ok(stream) = stream else { return };
-                let _ = stream.play();
-                while !s2.load(Ordering::Relaxed) {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                }
-            })
-            .ok();
-        Tone { stop }
-    }
-}
-
-impl Drop for Tone {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        crate::sounds::set_speakers(speakers);
+        Tone { _p: crate::sounds::call_sound(incoming) }
     }
 }
 

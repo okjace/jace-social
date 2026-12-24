@@ -40,8 +40,10 @@ pub struct Theme {
     pub rail_w: f32,
     pub side_w: f32,
     pub right_w: f32,
-    /// "classic" | "focus" (no member list); mirror and dock show as classic for now
+    /// "classic" | "focus" (no member list) | "mirror" | "dock" | "top" | "wide" ...
     pub layout: String,
+    /// the theme's --font (a CSS font list, or "mono")
+    pub font: String,
 }
 
 /// The defaults in globals.css (the Glass dark look).
@@ -89,12 +91,27 @@ fn builtin(name: &str) -> &'static [(&'static str, &'static str)] {
             ("--deep", "#0c0a07"), ("--hover", "#251f18"), ("--btn", "#2e271e"), ("--muted", "#b3a48f"), ("--green", "#f0b44a"),
             ("--accent-hover", "#f5c876"), ("--on-accent", "#1a1205"),
             ("--glow-a-color", "#f0a23c"), ("--glow-b-color", "#e0605a"), ("--glow-c-color", "#f0d23c"), ("--layout", "mirror"),
+            ("--font", "\"Nunito\", \"Varela Round\", \"Segoe UI\", system-ui, sans-serif"),
         ],
         "zen" => &[
             ("--bg", "#0f1211"), ("--bg2", "#121615"), ("--panel", "#171c1a"), ("--panel2", "#1d2321"), ("--line", "#262e2b"),
             ("--deep", "#0a0d0c"), ("--hover", "#1a201e"), ("--btn", "#212826"), ("--muted", "#96a39e"), ("--green", "#9fd8b5"),
             ("--accent-hover", "#bde6cc"), ("--on-accent", "#0b1510"), ("--glow-strength", "55%"), ("--layout", "focus"),
             ("--panel-radius", "28px"), ("--panel-gap", "16px"), ("--font-size", "16px"), ("--msg-gap", "5px"),
+        ],
+        "terminal" => &[
+            ("--bg", "#050805"), ("--bg2", "#060a06"), ("--panel", "#081008"), ("--panel2", "#0c160c"), ("--line", "#143214"),
+            ("--deep", "#020402"), ("--hover", "#0c180c"), ("--btn", "#0f1f0f"), ("--text", "#b6ffb6"), ("--muted", "#5fbf5f"),
+            ("--green", "#39ff6a"), ("--accent-hover", "#7dff9c"), ("--on-accent", "#021004"), ("--glow-strength", "40%"),
+            ("--glow-b-color", "#39ff6a"), ("--glow-c-color", "#0aa82e"), ("--layout", "wide"), ("--control-radius", "2px"),
+            ("--radius", "4px"), ("--rail-item-radius", "6px"), ("--font", "\"JetBrains Mono\", ui-monospace, monospace"),
+        ],
+        "arcade" => &[
+            ("--bg", "#120b2a"), ("--bg2", "#160d33"), ("--panel", "#1c1240"), ("--panel2", "#24184f"), ("--line", "#33246b"),
+            ("--deep", "#0a0619"), ("--hover", "#22174b"), ("--btn", "#2a1c5c"), ("--muted", "#a99ad6"), ("--green", "#ffd23f"),
+            ("--accent-hover", "#ffe27a"), ("--on-accent", "#1a1200"),
+            ("--glow-a-color", "#ff3fa4"), ("--glow-b-color", "#3fd8ff"), ("--glow-c-color", "#ffd23f"), ("--glow-strength", "170%"),
+            ("--layout", "top"), ("--rail-item-radius", "10px"), ("--font", "\"Rubik\", system-ui, sans-serif"),
         ],
         "mono" => &[
             ("--bg", "#101010"), ("--bg2", "#141414"), ("--panel", "#1a1a1a"), ("--panel2", "#222222"), ("--line", "#2c2c2c"),
@@ -121,6 +138,30 @@ fn builtin(name: &str) -> &'static [(&'static str, &'static str)] {
         ],
         _ => &[], // dark: the defaults
     }
+}
+
+/// The custom properties set in a stylesheet's `:root` / `html` rules (`--panel: #1a1b2e;`), which
+/// is how themes and custom CSS change colours, sizes and the layout.
+pub fn css_vars(css: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut rest = css;
+    while let Some(open) = rest.find('{') {
+        let sel = rest[..open].rsplit('}').next().unwrap_or("").trim().to_lowercase();
+        let Some(close) = rest[open..].find('}') else { break };
+        let body = &rest[open + 1..open + close];
+        if sel.split(',').any(|x| matches!(x.trim(), ":root" | "html" | "body")) {
+            for decl in body.split(';') {
+                if let Some((k, v)) = decl.split_once(':') {
+                    let (k, v) = (k.trim(), v.trim().trim_end_matches("!important").trim());
+                    if k.starts_with("--") && k.len() < 40 && !v.is_empty() && v.len() < 200 {
+                        out.insert(k.to_string(), v.to_string());
+                    }
+                }
+            }
+        }
+        rest = &rest[open + close + 1..];
+    }
+    out
 }
 
 pub fn hex(s: &str) -> Option<Color32> {
@@ -221,6 +262,7 @@ impl Theme {
             side_w: n("--side-w", 248.0).clamp(180.0, 420.0),
             right_w: n("--right-w", 260.0).clamp(180.0, 420.0),
             layout: get("--layout"),
+            font: get("--font"),
         }
     }
 

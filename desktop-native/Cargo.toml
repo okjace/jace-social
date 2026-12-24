@@ -47,6 +47,8 @@ async-trait = "0.1"
 bytes = "1"
 openh264 = { version = "0.9", default-features = false, features = ["source"] }
 cpal = "0.18"
+# message and call sounds you picked (files from the sound library)
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "ogg", "vorbis", "wav", "pcm", "flac", "aac", "isomp4"] }
 rand = "0.9"
 base64 = "0.22"
 

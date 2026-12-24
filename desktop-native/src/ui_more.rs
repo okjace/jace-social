@@ -543,7 +543,7 @@ impl App {
         }
     }
 
-    fn edit_profile_ui(&mut self, ui: &mut egui::Ui, t: &Theme, f: &mut ProfileForm) -> bool {
+    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, t: &Theme, f: &mut ProfileForm) -> bool {
         heading(ui, t, "Edit profile");
         let me = self.me.clone().unwrap_or_default();
         ui.horizontal(|ui| {
