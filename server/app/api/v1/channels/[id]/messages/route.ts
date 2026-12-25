@@ -1,4 +1,4 @@
-// GET ?before=<id>&around=<id>: 50 messages (oldest first) with senders, reactions and replied-to messages
+// GET ?before=<id>&around=<id>&after=<id>&limit=<1-50>: 50 messages (oldest first) with senders, reactions and replied-to messages
 // POST {body, reply_to?, attachments?}: send a message to a group chat or server channel
 import { guardPost } from "@/lib/automod";
 import { checkUploads } from "@/lib/storage";
@@ -17,16 +17,20 @@ export const GET = handler(async (req, ctx) => {
   const { channel, perms } = await channelFor((await ctx.params).id, p.uuid);
   const params = new URL(req.url).searchParams;
   const before = Number(params.get("before"));
+  // ?after=<id>: only messages newer than that (oldest first) - for polling: an empty answer when nothing's new
+  const after = Number(params.get("after"));
+  const limit = Math.min(50, Math.max(1, Number(params.get("limit")) || 50));
   let q = db().from("channel_messages").select(MESSAGE_COLUMNS)
-    .eq("channel_id", channel.id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
-  if (before) {
+    .eq("channel_id", channel.id).order("created_at", { ascending: !!after }).order("id", { ascending: !!after }).limit(limit);
+  if (after) q = q.gt("id", after);
+  else if (before) {
     const older = await olderThan("channel_messages", before);
     q = older ? q.or(older) : q.lt("id", before);
   }
   const { data, error } = await q;
   if (error) throw error;
   if (!channel.server_id) pullSoon(p.uuid);          // group chats can come from Jace (lib/jaceSync.ts)
-  const msgs = (data ?? []).reverse() as unknown as { id: number; sender: string | null; reply_to: number | null }[];
+  const msgs = (after ? (data ?? []) : (data ?? []).reverse()) as unknown as { id: number; sender: string | null; reply_to: number | null }[];
   const replies = await repliedTo("channel_messages", msgs.map((m) => m.reply_to));
   const replied = Object.values(replies) as { sender: string | null }[];
   const senders = [...msgs.map((m) => m.sender), ...replied.map((r) => r.sender)].filter(Boolean) as string[];
