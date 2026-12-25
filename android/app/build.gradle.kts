@@ -73,4 +73,5 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.getstream:stream-webrtc-android:1.3.9")      // calls and voice rooms
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")     // notifications only while the app is in the background
+    testImplementation("junit:junit:4.13.2")
 }

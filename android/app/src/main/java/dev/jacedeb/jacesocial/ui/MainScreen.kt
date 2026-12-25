@@ -12,14 +12,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,16 +54,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.jacedeb.jacesocial.BuildConfig
 import dev.jacedeb.jacesocial.data.ChatTarget
+import dev.jacedeb.jacesocial.data.Links
 import dev.jacedeb.jacesocial.data.Session
 import dev.jacedeb.jacesocial.data.Store
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.net.URLEncoder
 
-fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+/** For a route: percent-encoded (navigation decodes %20, not the "+" URLEncoder gives for a space). */
+fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
 /** Signed in: tabs for chats, servers and you, with everything else opening on top. */
 @Composable
-fun MainScreen(session: Session, store: Store, startAt: String? = null, links: StateFlow<String?>? = null) {
+fun MainScreen(session: Session, store: Store, startAt: String? = null, links: MutableStateFlow<String?>? = null) {
     val nav = rememberNavController()
     val context = LocalContext.current
     val entry by nav.currentBackStackEntryAsState()
@@ -108,10 +117,13 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: S
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
 
     // test builds can ask to start on another screen (see MainActivity.testHooks); links open invites and chats
-    LaunchedEffect(startAt) { startAt?.let { nav.navigate(it) } }
+    // (only once the NavHost has its screens: navigating earlier throws "Navigation graph has not been set")
+    val ready = entry != null
+    LaunchedEffect(startAt, ready) { if (ready) startAt?.let { nav.navigate(it) } }
     if (links != null) {
         val link by links.collectAsState()
-        LaunchedEffect(link) { link?.let { linkRoute(it)?.let { r -> nav.navigate(r) } } }
+        // handled once (also when it came before signing in: it waited here until now)
+        LaunchedEffect(link, ready) { if (ready) link?.let { links.value = null; Links.route(it)?.let { r -> nav.navigate(r) } } }
     }
     // a new account: the welcome tour
     LaunchedEffect(me?.uuid) { if (me?.onboarded == false && me?.is_bot == false) nav.navigate("welcome") }
@@ -119,14 +131,20 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: S
 
     CompositionLocalProvider(LocalStore provides store, LocalNav provides appNav) {
         Box(Modifier.fillMaxSize()) {
-            Scaffold(snackbarHost = { SnackbarHost(snack) }, bottomBar = {
+            Scaffold(containerColor = Color.Transparent, snackbarHost = { SnackbarHost(snack) }, bottomBar = {
                 Column {
                     if (call.state != "idle" && !callShown) ActiveBar("📞 ${if (call.state == "in-call") "In a call with" else "Calling"} ${call.peerName}") { callShown = true }
                     if (room.channelId != null && route != "voice") ActiveBar("🔊 In ${room.channelName}") { nav.navigate("voice") { launchSingleTop = true } }
-                    if (tabs.any { it.first == route }) NavigationBar {
-                        for ((r, label, icon) in tabs) NavigationBarItem(
-                            selected = route == r, label = { Text(label) }, icon = { Icon(icon, contentDescription = label) },
-                            onClick = { nav.navigate(r) { popUpTo("chats"); launchSingleTop = true } })
+                    if (tabs.any { it.first == route }) {
+                        val friends by store.friends.collectAsState()
+                        val groups by store.groups.collectAsState()
+                        val servers by store.servers.collectAsState()
+                        val muted = me?.settings?.muted ?: emptyList()
+                        val badges = mapOf(
+                            "chats" to ((friends?.friends ?: emptyList()).sumOf { if (muted.contains(it.uuid)) 0 else it.unread } +
+                                (friends?.incoming?.size ?: 0) + groups.sumOf { if (muted.contains(it.id)) 0 else it.unread }),
+                            "servers" to servers.sumOf { it.unreadSkipping(muted) })
+                        GlassTabBar(tabs, route, badges) { r -> nav.navigate(r) { popUpTo("chats"); launchSingleTop = true } }
                     }
                 }
             }) { pad ->
@@ -158,9 +176,12 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: S
                     }
                     composable("group/{id}") { e -> GroupSettingsScreen(e.arguments!!.getString("id")!!) }
                     composable("new-group") { NewGroupScreen() }
-                    composable("add-server?code={code}", arguments = listOf(navArgument("code") { type = NavType.StringType; defaultValue = "" })) { e ->
-                        AddServerScreen(e.arguments!!.getString("code") ?: "")
+                    composable("add-server?code={code}&error={error}", arguments = listOf(
+                        navArgument("code") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("error") { type = NavType.StringType; defaultValue = "" })) { e ->
+                        AddServerScreen(e.arguments!!.getString("code") ?: "", e.arguments!!.getString("error") ?: "")
                     }
+                    composable("join/{code}") { e -> JoiningScreen(e.arguments!!.getString("code")!!) }
                     composable("invite/{code}") { e -> InviteScreen(e.arguments!!.getString("code")!!) }
                     composable("settings/{tab}") { e -> SettingsScreen(session, e.arguments!!.getString("tab")!!) }
                     composable("bots") { BotsScreen(session) }
@@ -183,6 +204,8 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: S
                 }
             }
             if (call.state != "idle" && callShown) CallScreen(onMinimize = { callShown = false })
+            // a camera or shared screen, double-tapped (CallScreen, VoiceRoomScreen): over everything
+            FullScreenVideoLayer(listOfNotNull(call.remoteScreen, call.remoteCamera, call.camera) + room.screens.values + room.cameras.values)
         }
         val pending by store.pendingLink.collectAsState()
         pending?.let { url -> LinkWarning(url) }
@@ -204,7 +227,8 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: S
 /** A thin bar above the tabs: an ongoing call or voice room. */
 @Composable
 private fun ActiveBar(text: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(JaceColors.green).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).glass(RoundedCornerShape(24.dp), tint = JaceColors.green)
+        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = JaceColors.onGreen, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Text("Open", color = JaceColors.onGreen)
@@ -216,13 +240,6 @@ fun openUpdate(context: android.content.Context, r: dev.jacedeb.jacesocial.data.
     openUrl(context, r.downloads.firstOrNull { it.id == "android" }?.url ?: r.page)
 }
 
-/** jacesocial://invite/<code>, https://social.jace.company/invite/<code>, or a route from a notification. */
-fun linkRoute(link: String): String? {
-    if (link.startsWith("chat/") || link.startsWith("server/")) return link
-    val m = Regex("""(?:jacesocial://invite/|https://jace-social\.vercel\.app/invite/)([A-Za-z0-9_-]+)""").find(link) ?: return null
-    return "invite/${m.groupValues[1]}"
-}
-
 /** "Leaving Jace Social": where a link really goes, before opening it (Settings -> Links & privacy). */
 @Composable
 private fun LinkWarning(url: String) {
@@ -232,6 +249,13 @@ private fun LinkWarning(url: String) {
     val host = runCatching { android.net.Uri.parse(url).host?.lowercase()?.removePrefix("www.") }.getOrNull() ?: ""
     val trusted = s?.trusted_domains ?: emptyList()
     val ours = host == "social.jace.company"
+    // invite links in chats join the server straight away (like the website)
+    val invite = Links.inviteCode(url)
+    if (invite != null) {
+        val nav = LocalNav.current
+        LaunchedEffect(url) { store.pendingLink.value = null; nav.go("join/${enc(invite)}") }
+        return
+    }
     if (s?.link_warning == false || ours || trusted.any { host == it || host.endsWith(".$it") }) {
         LaunchedEffect(url) { store.pendingLink.value = null; openUrl(context, url) }
         return
@@ -250,4 +274,29 @@ private fun LinkWarning(url: String) {
                 TextButton(onClick = { store.pendingLink.value = null }) { Text("Cancel") }
             }
         })
+}
+
+/** The tabs: a floating glass capsule (the iPhone app's tab bar), with unread badges. */
+@Composable
+private fun GlassTabBar(tabs: List<Triple<String, String, androidx.compose.ui.graphics.vector.ImageVector>>, route: String,
+                        badges: Map<String, Int>, onPick: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 28.dp, vertical = 8.dp)
+        .glass(RoundedCornerShape(32.dp), GlassLevel.Strong).padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((r, label, icon) in tabs) {
+            val on = route == r
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(26.dp))
+                .background(if (on) JaceColors.green.copy(alpha = 0.22f) else Color.Transparent)
+                .selectable(selected = on, role = Role.Tab, onClick = { onPick(r) }).padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Icon(icon, contentDescription = null, tint = if (on) JaceColors.green else JaceColors.muted)
+                    val n = badges[r] ?: 0
+                    if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp)) { UnreadBadge(n) }
+                }
+                Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                    color = if (on) JaceColors.text else JaceColors.muted)
+            }
+        }
+    }
 }

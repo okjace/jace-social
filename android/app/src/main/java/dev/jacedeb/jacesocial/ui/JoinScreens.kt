@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +47,7 @@ fun inviteCode(text: String) = text.trim().replace(Regex("[?#].*$"), "").trimEnd
 
 /** Create a server, or join one with an invite code or link. */
 @Composable
-fun AddServerScreen(initialCode: String) {
+fun AddServerScreen(initialCode: String, error: String = "") {
     val store = LocalStore.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -63,8 +64,40 @@ fun AddServerScreen(initialCode: String) {
         }) { Text("Create") }
         Spacer(Modifier.height(8.dp))
         Heading("Join a server")
+        if (error.isNotBlank()) Text(error, color = JaceColors.red)
         Field("Invite code or link", code, { code = it }, max = 200)
-        Button(enabled = code.isNotBlank(), onClick = { nav.back(); nav.go("invite/${enc(inviteCode(code))}") }) { Text("Join") }
+        Button(enabled = code.isNotBlank(), onClick = { nav.back(); nav.go("join/${enc(inviteCode(code))}") }) { Text("Join") }
+    }
+}
+
+/** An invite link: join the server straight away and open it (like the website). If that fails
+ *  (an expired invite, banned, invites paused), the join box with the code filled in and the error. */
+@Composable
+fun JoiningScreen(code: String) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    LaunchedEffect(code) {
+        try {
+            val r = store.api.joinInvite(code)
+            store.refreshServers()
+            nav.back()
+            nav.go("server/${r.server.id}?title=${enc(r.server.name)}")
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is dev.jacedeb.jacesocial.data.ApiError && e.status == 401) { nav.back(); return@LaunchedEffect }
+            val msg = e.message ?: "Couldn't join that server"
+            store.toast(msg)
+            nav.back()
+            nav.go("add-server?code=${enc(code)}&error=${enc(msg)}")
+        }
+    }
+    Page("Joining…", scroll = false) {
+        Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.CircularProgressIndicator()
+                Muted("Joining the server from your invite…", small = false)
+            }
+        }
     }
 }
 

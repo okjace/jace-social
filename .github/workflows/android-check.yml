@@ -1,0 +1,28 @@
+# Pull requests that change the Android app: build it, run its unit tests, start it on an emulator
+# against the fake API and screenshot it (native.yml's Android jobs). Never releases: that's only
+# "Build and release" (ci.yml) on main.
+name: Android app (pull request)
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - "native-test/**"
+      - "mobile/**"
+      - ".github/workflows/native.yml"
+      - ".github/workflows/android-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write       # (native.yml asks for it for releases; nothing is released here)
+
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    uses: ./.github/workflows/native.yml
+    with:
+      release: false
+      android_only: true

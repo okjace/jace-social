@@ -24,6 +24,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +91,13 @@ fun ProfileScreen(uuid: String, serverId: String?) {
                 if (prof.is_bot) BotTag()
             }
             Muted(listOfNotNull(prof.handle?.let { "@$it" } ?: prof.jace_name?.let { "@$it" }, prof.minecraft_name?.let { "⛏ $it" }, prof.pronouns).joinToString(" · "))
-            Text(statusLabel(prof.status) + (prof.custom_status?.let { " · ${prof.status_emoji ?: ""} $it" } ?: "") +
+            val m = me
+            if (prof.is_you && m != null) {
+                // your own profile, as others see it, plus changing your status (like the website)
+                Text(statusLabel(m.status) + (m.custom_status?.takeIf { it.isNotBlank() }?.let { " · ${m.status_emoji ?: ""} $it" } ?: ""))
+                StatusChanger(m)
+                Button(onClick = { nav.go("settings/profile") }) { Text("✏️  Edit profile") }
+            } else Text(statusLabel(prof.status) + (prof.custom_status?.let { " · ${prof.status_emoji ?: ""} $it" } ?: "") +
                 (if (!prof.online && prof.last_seen != null) " · last seen ${since(prof.last_seen)} ago" else ""))
             ActivityCard(prof.asPerson())
             prof.bio?.takeIf { it.isNotBlank() }?.let { Card { Muted("ABOUT ME"); Text(it) } }
@@ -117,6 +126,54 @@ fun ProfileScreen(uuid: String, serverId: String?) {
     if (reporting) ReportDialog(prof?.name ?: "them", jo("uuid" to uuid)) { reporting = false }
     if (removing) Confirm("Remove ${prof?.name} from your friends?", yes = "Remove", danger = true, onDismiss = { removing = false }) {
         scope.launch { if (store.act { it.removeFriend(uuid) }) { store.refreshFriends(); load() } }
+    }
+}
+
+private val STATUS_EMOJI = listOf("😀", "😎", "🎮", "⛏️", "🏗️", "💤", "🍕", "📚", "🎧", "🔥", "❤️", "🎉", "🤔", "🛠️", "🌙", "☕")
+
+/** Online, idle, do not disturb or invisible, and a custom status with an emoji. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StatusChanger(me: Me) {
+    val store = LocalStore.current
+    var custom by remember(me.uuid) { mutableStateOf(me.custom_status ?: "") }
+    var emoji by remember(me.uuid) { mutableStateOf(me.status_emoji ?: "") }
+    var picking by remember { mutableStateOf(false) }
+    Card {
+        Muted("STATUS")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (st in listOf("online", "idle", "dnd", "invisible")) {
+                val on = me.status == st
+                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) JaceColors.green.copy(alpha = 0.22f) else JaceColors.bg2.copy(alpha = 0.5f))
+                    .border(1.dp, if (on) JaceColors.green else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(16.dp))
+                    .clickable { if (!on) store.updateMe(jo("status" to st)) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(statusColor(if (st == "invisible") "offline" else st)))
+                    Text("  " + statusLabel(st), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        Muted("CUSTOM STATUS")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                OutlinedButton(onClick = { picking = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    modifier = Modifier.size(52.dp)) { Text(emoji.ifBlank { "🙂" }, style = MaterialTheme.typography.titleLarge) }
+                DropdownMenu(picking, { picking = false }) {
+                    FlowRow(Modifier.width(232.dp).padding(6.dp)) {
+                        for (e in STATUS_EMOJI) Text(e, style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { emoji = e; picking = false }.padding(8.dp))
+                    }
+                    if (emoji.isNotBlank()) DropdownMenuItem(text = { Text("No emoji") }, onClick = { emoji = ""; picking = false })
+                }
+            }
+            OutlinedTextField(custom, { custom = it.take(80) }, placeholder = { Text("What's up?") }, singleLine = true, modifier = Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { store.updateMe(jo("custom_status" to custom.trim().ifBlank { null }, "status_emoji" to emoji.ifBlank { null }), "Status set") }) { Text("Set status") }
+            if (!me.custom_status.isNullOrBlank() || custom.isNotBlank()) OutlinedButton(onClick = {
+                custom = ""; emoji = ""; store.updateMe(jo("custom_status" to null, "status_emoji" to null), "Status cleared")
+            }) { Text("Clear") }
+        }
     }
 }
 

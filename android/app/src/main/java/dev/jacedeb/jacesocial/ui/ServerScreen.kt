@@ -1,7 +1,6 @@
 package dev.jacedeb.jacesocial.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import dev.jacedeb.jacesocial.data.Channel
 import dev.jacedeb.jacesocial.data.ChatTarget
 import dev.jacedeb.jacesocial.data.P
@@ -98,7 +104,7 @@ fun ServerScreen(session: Session, store: Store, id: String, title: String, open
     val muted = me?.settings?.muted ?: emptyList()
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        TopAppBar(colors = glassBarColors(),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = { Text(d?.server?.name ?: title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = {
@@ -122,9 +128,28 @@ fun ServerScreen(session: Session, store: Store, id: String, title: String, open
         LazyColumn(Modifier.fillMaxSize()) {
             error?.let { item { Text(it, color = JaceColors.red, modifier = Modifier.padding(16.dp)) } }
             if (d == null) { if (error == null) item { Muted("Loading…", small = false) }; return@LazyColumn }
-            d.server.banner_url?.let { item { AsyncImage(it, null, Modifier.fillMaxWidth().height(120.dp), contentScale = ContentScale.Crop) } }
-            d.server.description?.takeIf { it.isNotBlank() }?.let {
-                item { Text(it, color = JaceColors.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            // the header: banner (or the server's colour), icon, name and who's online
+            item(key = "header") {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(26.dp))) {
+                    Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.linearGradient(listOf(
+                        hexColor(d.server.accent_color, JaceColors.green).copy(alpha = 0.75f), GLOW_PURPLE.copy(alpha = 0.45f))))) {
+                        d.server.banner_url?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    }
+                    Row(Modifier.padding(horizontal = 14.dp).offset(y = (-26).dp), verticalAlignment = Alignment.Bottom) {
+                        Box(Modifier.glass(RoundedCornerShape(20.dp), GlassLevel.Strong).padding(4.dp)) { IconPic(d.server.name, d.server.icon_url, 60, RoundedCornerShape(16.dp)) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.padding(bottom = 2.dp)) {
+                            Text(d.server.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(JaceColors.online))
+                                Text("  ${d.members.count { it.online }} online · ${d.members.size} members", color = JaceColors.muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    d.server.description?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = JaceColors.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).offset(y = (-14).dp))
+                    }
+                }
             }
             for ((category, list) in channelLayout(d.channels)) {
                 category?.let { c ->
@@ -138,7 +163,7 @@ fun ServerScreen(session: Session, store: Store, id: String, title: String, open
                     val inVoice = d.voice.filter { it.channel_id == c.id }.mapNotNull { v -> d.members.firstOrNull { it.uuid == v.uuid } }
                     val here = room.channelId == c.id
                     Box {
-                        Column(Modifier.fillMaxWidth()
+                        Column(Modifier.fillMaxWidth().pill(selected = here)
                             .combinedClickable(onLongClick = { channelMenu = c.id }) {
                                 if (c.kind == "voice") {
                                     if (here) nav.go("voice") else nav.withMic { store.voice.join(me?.uuid ?: "", c.id, id, c.name); nav.go("voice") }
@@ -155,7 +180,7 @@ fun ServerScreen(session: Session, store: Store, id: String, title: String, open
                                     }
                                 }
                                 if (muted.contains(c.id)) Text("🔕 ")
-                                if (c.unread > 0) UnreadBadge(c.unread)
+                                if (c.unread > 0 && !muted.contains(c.id)) UnreadBadge(c.unread)
                             }
                             for (p in inVoice) Row(Modifier.padding(start = 26.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Avatar(p, 24)
@@ -177,7 +202,7 @@ fun ServerScreen(session: Session, store: Store, id: String, title: String, open
             val members = d.members.map { it.copy(unread = 0) }.sortedWith(compareBy({ !it.online }, { it.shownName.lowercase() }))
             item { SectionTitle("Members — ${members.size}") }
             items(members, key = { "m" + it.uuid }) { p ->
-                Box(Modifier.fillMaxWidth().combinedClickable(onClick = { nav.profile(p.uuid, id) })) {
+                Box(Modifier.fillMaxWidth().pill().combinedClickable(onClick = { nav.profile(p.uuid, id) })) {
                     PersonRow(p, if (p.online) describe(p) else "Offline")
                 }
             }

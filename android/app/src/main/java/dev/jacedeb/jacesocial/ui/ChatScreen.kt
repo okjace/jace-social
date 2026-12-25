@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +56,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +121,10 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
     val settings = me?.settings ?: Settings()
     val group = (target as? ChatTarget.Channel)?.let { t -> groups.firstOrNull { it.id == t.id } }
     var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
+    // sent but not confirmed yet: shown at once, dimmed (negative ids until the server's answer)
+    var pending by remember { mutableStateOf<List<Message>>(emptyList()) }
+    var nextTemp by remember { mutableLongStateOf(-1L) }
+    var composerHeight by remember { mutableIntStateOf(0) }
     var replies by remember { mutableStateOf<Map<String, ReplyPreview>>(emptyMap()) }
     var people by remember { mutableStateOf<Map<String, Person>>(emptyMap()) }
     var perms by remember { mutableStateOf<Long?>(null) }
@@ -200,6 +212,8 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
     }
 
     fun send() {
+        val typed = text
+        val typedTokens = mentionTokens.toMap()
         var body = text.trim()
         for ((label, token) in mentionTokens) body = body.replace(label, token)
         if (uploads.any { it.att == null }) { store.toast("Wait for the files to finish uploading"); return }
@@ -211,8 +225,16 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
         }
         val edit = editing
         val reply = replyTo
+        val sentFiles = uploads.toList()
         text = ""; replyTo = null; editing = null; uploads.clear(); mentionTokens.clear()
+        // a new message shows straight away, dimmed until the server has it
+        val temp = if (edit == null) Message(id = nextTemp--, sender = me?.uuid, body = body, created_at = Instant.now().toString(),
+            reply_to = reply?.id, attachments = files).also { t ->
+            pending = pending + t
+            if (reply != null) replies = replies + (reply.id.toString() to ReplyPreview(reply.id, reply.sender, reply.body))
+        } else null
         scope.launch {
+            if (temp != null) runCatching { list.scrollToItem(0) }
             try {
                 if (edit != null) {
                     session.api.edit(target, edit.id, body)
@@ -220,12 +242,20 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
                 } else {
                     val m = session.api.sendWith(target, body, reply?.id, files)
                     messages = (messages + m).distinctBy { it.id }.sortedBy { it.id }
-                    if (reply != null) replies = replies + (reply.id.toString() to ReplyPreview(reply.id, reply.sender, reply.body))
+                    pending = pending.filter { it.id != temp?.id }
                 }
                 list.animateScrollToItem(0)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // it didn't send: take it away and put what you wrote back in the box
+                pending = pending.filter { it.id != temp?.id }
                 error = e.message
-                text = body
+                if (text.isEmpty()) {
+                    text = typed
+                    mentionTokens.putAll(typedTokens)
+                    if (edit != null) editing = edit else replyTo = reply
+                    if (uploads.isEmpty()) uploads.addAll(sentFiles)
+                }
             }
         }
     }
@@ -264,8 +294,9 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
         else -> emptyList()
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopAppBar(
+    // above the keyboard, or else above the gesture bar
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+        TopAppBar(colors = glassBarColors(),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = {
                 Column(Modifier.clickable {
@@ -286,15 +317,17 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
                 if (group != null) IconButton(onClick = { nav.go("group/${group.id}") }) { Icon(Icons.Filled.Settings, "Group settings") }
             })
         error?.let { Text(it, color = JaceColors.red, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
-            val shown = messages.asReversed()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = with(density) { composerHeight.toDp() } + 4.dp)) {
+            val shown = (messages + pending).asReversed()
             items(shown, key = { it.id }) { m ->
                 val i = shown.indexOf(m)
                 val prev = shown.getOrNull(i + 1)        // the one above it
                 val grouped = prev != null && prev.sender == m.sender && prev.kind != "system" && minutesBetween(prev.created_at, m.created_at) < 5
                 val mine = m.sender == me?.uuid
-                MessageRow(m, who(m.sender), grouped, m.reply_to?.let { replies[it.toString()] }, ::who, mine, settings, me?.uuid,
+                MessageRow(m, m.id < 0, who(m.sender), grouped, m.reply_to?.let { replies[it.toString()] }, ::who, mine, settings, me?.uuid,
                     canPin = target is ChatTarget.Channel && (group != null || can(P.MANAGE_MESSAGES)),
                     canDelete = mine || (isServer && can(P.MANAGE_MESSAGES)),
                     reportScope = if (target is ChatTarget.Direct) "d" else "c",
@@ -304,23 +337,27 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
                     onPin = { on -> scope.launch { if (store.act { it.pin(m.id, on) }) { store.toast(if (on) "Pinned" else "Unpinned"); loadNewest() } } },
                     onReact = { e -> react(m, e) })
             }
-            if (loaded && messages.isEmpty()) item { Text("No messages yet - say hi!", color = JaceColors.muted, modifier = Modifier.padding(24.dp)) }
+            if (loaded && messages.isEmpty() && pending.isEmpty()) item { Text("No messages yet - say hi!", color = JaceColors.muted, modifier = Modifier.padding(24.dp)) }
         }
-        // suggestions, the reply / edit banner, files being sent, then the message box
-        if (suggestions.isNotEmpty()) Column(Modifier.fillMaxWidth().background(JaceColors.bg2).heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+        // floating over the messages: suggestions, the reply / edit banner, files being sent, then the message box
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { composerHeight = it.height }) {
+        if (suggestions.isNotEmpty()) Column(Modifier.padding(horizontal = 10.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp), GlassLevel.Strong)
+            .heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
             for ((label, pick) in suggestions) Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().clickable { pick() }.padding(horizontal = 16.dp, vertical = 10.dp))
         }
         if (slash == "" && commands.isEmpty()) Muted("No commands here yet. Add a bot like Jace: server menu → Server settings → Bots")
         val banner = editing?.let { "Editing your message" } ?: replyTo?.let { "Replying to ${who(it.sender)?.shownName ?: "someone"}" }
-        if (banner != null) Row(Modifier.fillMaxWidth().background(JaceColors.bg2).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (banner != null) Row(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), GlassLevel.Strong)
+            .padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(banner, color = JaceColors.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = "" } }) { Icon(Icons.Filled.Close, "Cancel") }
         }
-        if (uploads.isNotEmpty()) Chips(uploads.map { (if (it.image) "🖼 " else "📎 ") + it.name + if (it.att == null) " …" else " ✕" }) { i ->
+        if (uploads.isNotEmpty()) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) { Chips(uploads.map { (if (it.image) "🖼 " else "📎 ") + it.name + if (it.att == null) " …" else " ✕" }) { i ->
             uploads.getOrNull(i)?.let { if (it.att != null) uploads.remove(it) }
-        }
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).glass(RoundedCornerShape(28.dp), GlassLevel.Strong).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             if (editing == null) IconButton(onClick = pickFiles) { Icon(Icons.Filled.AttachFile, "Attach files", tint = JaceColors.muted) }
             val enterSends = settings.send_on_enter != false
             OutlinedTextField(text, onValueChange = {
@@ -330,10 +367,16 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
             }, placeholder = { Text("Message ${group?.name ?: title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
                 keyboardActions = KeyboardActions(onSend = { send() }),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
                 modifier = Modifier.weight(1f).heightIn(max = 160.dp), shape = RoundedCornerShape(22.dp))
-            IconButton(onClick = ::send, enabled = text.isNotBlank() || uploads.any { it.att != null }) {
-                Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = JaceColors.green)
+            val canSend = text.isNotBlank() || uploads.any { it.att != null }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(JaceColors.green.copy(alpha = if (canSend) 1f else 0.35f))
+                .clickable(enabled = canSend, onClickLabel = "Send", onClick = ::send), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = JaceColors.onGreen, modifier = Modifier.size(20.dp))
             }
+        }
+        }
         }
     }
     pins?.let { list ->
@@ -354,7 +397,7 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MessageRow(m: Message, sender: Person?, grouped: Boolean, reply: ReplyPreview?, who: (String?) -> Person?, mine: Boolean,
+private fun MessageRow(m: Message, sending: Boolean, sender: Person?, grouped: Boolean, reply: ReplyPreview?, who: (String?) -> Person?, mine: Boolean,
                        settings: Settings, meId: String?, canPin: Boolean, canDelete: Boolean, reportScope: String,
                        onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: (Boolean) -> Unit, onReact: (String) -> Unit) {
     val store = LocalStore.current
@@ -371,9 +414,9 @@ private fun MessageRow(m: Message, sender: Person?, grouped: Boolean, reply: Rep
     val compact = settings.compact == true
     val avatars = settings.show_avatars != false
     val pinged = !mine && meId != null && m.mentions.contains(meId)
-    Box {
+    Box(if (sending) Modifier.alpha(0.5f) else Modifier) {
         Row(Modifier.fillMaxWidth().background(if (pinged) JaceColors.yellow.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
-            .combinedClickable(onClick = {}, onLongClick = { menu = true })
+            .combinedClickable(enabled = !sending, onClick = {}, onLongClick = { menu = true })
             .padding(start = 12.dp, end = 12.dp, top = if (grouped || compact) 1.dp else 10.dp, bottom = 1.dp)) {
             if (avatars && !compact) {
                 if (grouped) Spacer(Modifier.width(40.dp))

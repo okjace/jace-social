@@ -561,6 +561,10 @@ class Window(QMainWindow):
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
         # screen sharing in calls (off by default; the page's getDisplayMedia fails without it)
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.ScreenCaptureEnabled, True)
+        # double-click a video or shared screen for full screen (the page asks; Qt refuses unless allowed)
+        self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        self.page.fullScreenRequested.connect(self._full_screen)
+        self._was_maximized = False
 
         self.channel = QWebChannel(self.page)
         self.bridge = Bridge(self)
@@ -635,6 +639,17 @@ class Window(QMainWindow):
             self._update_timer.timeout.connect(lambda: self.check_for_update(self._update_notice, fresh=True))
             self._update_timer.start()
 
+
+    def _full_screen(self, request):
+        """The page wants full screen (a video or shared screen) or to leave it: follow with the window."""
+        request.accept()
+        if request.toggleOn():
+            self._was_maximized = self.isMaximized()
+            self.showFullScreen()
+        elif self._was_maximized:
+            self.showMaximized()
+        else:
+            self.showNormal()
     def check_for_update(self, done, fresh=False):
         """Ask GitHub off the UI thread (at most every 10 minutes unless fresh);
         done({current, latest, newer} or {error}) runs on the UI thread."""

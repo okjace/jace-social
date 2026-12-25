@@ -1,5 +1,17 @@
 # Jace Social phone app changelog
 
+## 2.3.0
+- **Android gets the new look** (Android only): the website's glass + glow, like the iPhone app got in 2.2.0. Soft green, purple and blue glows sit behind every screen and follow your accent colour; content sits on see-through frosted panels with rounded corners. The message box floats over the chat, the tabs are a floating glass bar (with unread counts), servers are a grid of glass cards, a server opens with its banner, icon and how many members are online, and call and voice controls are round glass buttons. Chats has an "Online now" row of friends. The glows stay still (nothing moves on its own, so scrolling stays smooth), and they don't even fade in when animations are off on your phone or Less motion is on. Android 12 and newer soften the glows with a real blur.
+- **Your own profile** (Android): tap your card in You (or your name or picture in a chat) to see your profile as others see it, change your status there (online, idle, do not disturb, invisible, or a custom status with an emoji) and open Edit profile. Switching accounts is in You → Settings → Accounts.
+- **Invite links join straight away** (Android): opening an invite (jacesocial://invite/..., social.jace.company/invite/... or a social.jace.company/<code> link in a chat) joins the server and opens it. If it can't (an expired invite, you're banned, invites are paused), you see why and the join box with the code filled in. If you're signed out, you join right after signing in.
+- **Muted channels don't count** on their server's unread badge (Android), like the website.
+- **Full screen video** (Android): double-tap a camera or a shared screen in a call or voice channel for full screen, double-tap again (or Back) to leave.
+- **Messages send instantly** (Android): your message shows straight away, a little faded until Jace Social has it; if it can't be sent, it's taken away and what you wrote goes back in the message box.
+- iPhone: no changes (the iPhone apps share this version number, so they're rebuilt as 2.3.0).
+
+## 2.2.1
+- **Android no longer closes right after opening** when one of your group chats has no owner (its owner left or deleted their account). Anything the server sends that this version can't read now shows a message instead of closing the app.
+
 ## 2.2.0
 - **iPhone gets a new look** that matches the website's glass + glow: soft green, purple and blue glows drift behind every screen, following your accent colour (they stay still with Reduce Motion), and content sits on frosted panels.
 - **Liquid Glass on iOS 26**: the floating message box (its send button morphs in), call and voice controls, server cards, the call and voice bars, pop-up notices and the sign-in card use Apple's Liquid Glass. iOS 16 to 25 get frosted glass instead.

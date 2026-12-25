@@ -26,5 +26,9 @@ open "profile/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" profile
 open "server-settings/22222222-2222-2222-2222-222222222222" server-settings
 open "you" you
 open "bots" bots
+open "servers" servers
+open "profile/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" my-profile
+open "join/abc123" invite
+open "join/expired" invite-failed
 adb logcat -d -s AndroidRuntime:E | tail -80
 if [ -n "$crashed" ]; then echo "The app stopped on:$crashed"; exit 1; fi
