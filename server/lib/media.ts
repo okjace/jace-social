@@ -149,6 +149,37 @@ export function getCamera(): Promise<MediaStream> {
   return withDevice("video", chosenCamera(), { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } });
 }
 
+/** Share a screen: up to 1080p at 30 frames a second. */
+export function getScreen(): Promise<MediaStream> {
+  return navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: true,
+  });
+}
+
+/**
+ * Smooth screen sharing: a higher bitrate than WebRTC's cautious default (it starts low and climbs
+ * slowly), 30 frames a second, and when the connection is tight, keep the frame rate and lower the
+ * sharpness instead of stuttering. Encodings only exist once the sender is negotiated, so try again shortly.
+ */
+export function tuneScreenSenders(senders: RTCRtpSender[]) {
+  const tune = async () => {
+    for (const s of senders) {
+      if (s.track?.kind !== "video") continue;
+      try { s.track.contentHint = "motion"; } catch { /* old browser */ }
+      try {
+        const p = s.getParameters();
+        if (!p.encodings?.length) continue;
+        for (const e of p.encodings) { e.maxBitrate = 4_000_000; e.maxFramerate = 30; }
+        (p as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference = "maintain-framerate";
+        await s.setParameters(p);
+      } catch { /* closed, or the browser won't take it */ }
+    }
+  };
+  void tune();
+  setTimeout(() => void tune(), 1500);
+  setTimeout(() => void tune(), 5000);
+}
+
 /** Why the microphone or camera didn't start, in words people can act on. */
 export function deviceProblem(e: unknown, what: "microphone" | "camera"): string {
   const name = (e as Error)?.name ?? "";

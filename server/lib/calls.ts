@@ -5,7 +5,7 @@
 // (no trickle), and audio goes straight between players or through the TURN relay.
 import { api } from "./client";
 import { startSound } from "./sounds";
-import { describeWhenReady, deviceProblem, getCamera, getMic, hasRelay, markMove, onMicDead, onOutputsChanged, outputsSettle, reattachAudio, readStreams, reviveMic, tagStreams, type StreamKinds } from "./media";
+import { describeWhenReady, deviceProblem, getCamera, getMic, getScreen, tuneScreenSenders, hasRelay, markMove, onMicDead, onOutputsChanged, outputsSettle, reattachAudio, readStreams, reviveMic, tagStreams, type StreamKinds } from "./media";
 
 export type CallState = "idle" | "calling" | "ringing" | "in-call";
 export type CallInfo = {
@@ -197,9 +197,10 @@ export class Calls {
       this.screenSenders = [];
       this.set({ ...this.info, sharing: false });
     } else {
-      try { this.screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true }); } catch { return; }
+      try { this.screen = await getScreen(); } catch { return; }
       this.screen.getVideoTracks()[0]?.addEventListener("ended", () => { if (this.screen) void this.toggleScreen(); });
       this.screenSenders = this.screen.getTracks().map((t) => pc.addTrack(t, this.screen!));
+      tuneScreenSenders(this.screenSenders);
       this.set({ ...this.info, sharing: true });
     }
     await this.renegotiate();

@@ -7,7 +7,7 @@
 // Stages: only speakers talk. The audience connects only to speakers (not to each other), so a stage
 // holds more people; someone invited up connects to everyone, someone moved down drops the rest.
 import { api } from "./client";
-import { describeWhenReady, deviceProblem, getCamera, getMic, hasRelay, onMicDead, onOutputsChanged, reattachAudio, readStreams, reviveMic, tagStreams, type StreamKinds } from "./media";
+import { describeWhenReady, deviceProblem, getCamera, getMic, getScreen, tuneScreenSenders, hasRelay, onMicDead, onOutputsChanged, reattachAudio, readStreams, reviveMic, tagStreams, type StreamKinds } from "./media";
 
 export type Participant = { uuid: string; muted: boolean; deafened: boolean; streaming: boolean; person?: { name: string; avatar_url: string | null };
   speaker?: boolean; hand_at?: string | null };       // stages: speaking, or a raised hand
@@ -205,7 +205,7 @@ export class Voice {
   async toggleScreen() {
     if (this.state.sharing) return this.stopScreen();
     try {
-      this.screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+      this.screen = await getScreen();
     } catch {
       return;   // they cancelled the picker
     }
@@ -213,6 +213,7 @@ export class Voice {
     this.set({ sharing: true, screens: { ...this.state.screens, [this.me]: this.screen } });
     for (const [uuid, peer] of this.peers) {
       peer.screenSenders = this.screen.getTracks().map((t) => peer.pc.addTrack(t, this.screen!));
+      tuneScreenSenders(peer.screenSenders);
       await this.renegotiate(uuid);
     }
     await this.sendState({ streaming: true });
@@ -350,7 +351,7 @@ export class Voice {
     const peer: Peer = { pc, audio, screen: null, screenSenders: [], cameraSenders: [], kinds: {}, making: false, pending: false };
     if (this.mic) this.mic.getAudioTracks().forEach((t) => pc.addTrack(t, this.mic!));
     else pc.addTransceiver("audio", { direction: "recvonly" });
-    if (this.screen) peer.screenSenders = this.screen.getTracks().map((t) => pc.addTrack(t, this.screen!));
+    if (this.screen) { peer.screenSenders = this.screen.getTracks().map((t) => pc.addTrack(t, this.screen!)); tuneScreenSenders(peer.screenSenders); }
     if (this.cam) peer.cameraSenders = this.cam.getTracks().map((t) => pc.addTrack(t, this.cam!));
     pc.ontrack = (ev) => {
       if (ev.track.kind === "audio" && !peer.audio.srcObject) {

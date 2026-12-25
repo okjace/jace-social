@@ -7,7 +7,7 @@ itself, the way browsers do on Wayland:
 1. the desktop's screen-sharing portal (org.freedesktop.portal.ScreenCast, over D-Bus with jeepney)
    asks you which screen or window to share, and hands us a PipeWire connection for it;
 2. GStreamer (the system's gst-launch-1.0 with its PipeWire plugin, gst-plugin-pipewire) turns that into
-   JPEG frames, at most 15 a second and at most 1920x1200;
+   JPEG frames, at most 30 a second and at most 1920x1080;
 3. a small web server on this computer only (127.0.0.1, an unguessable address per share) streams the
    frames to the page, which draws them on a canvas and sends that to the call (BRIDGE_JS replaces
    navigator.mediaDevices.getDisplayMedia).
@@ -26,7 +26,7 @@ import sys
 import threading
 
 PORTAL = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
-MAX_W, MAX_H, FPS = 1920, 1200, 15
+MAX_W, MAX_H, FPS = 1920, 1080, 30
 
 
 def needed() -> bool:
@@ -225,7 +225,7 @@ class Share:
             "videoconvert", "!", "videoscale", "!",
             f"video/x-raw,width=[1,{MAX_W}],height=[1,{MAX_H}],pixel-aspect-ratio=1/1", "!",
             "videorate", "drop-only=true", f"max-rate={FPS}", "!",
-            "jpegenc", "quality=60", "!", "fdsink", "fd=1", "sync=false",
+            "jpegenc", "quality=55", "!", "fdsink", "fd=1", "sync=false",
         ]
         try:
             self.proc = subprocess.Popen(pipeline, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -82,7 +82,7 @@ BRIDGE_JS = """
         const canvas = document.createElement("canvas");
         canvas.width = r.width || 1280; canvas.height = r.height || 720;
         const g = canvas.getContext("2d");
-        const stream = canvas.captureStream(15);
+        const stream = canvas.captureStream(30);
         const track = stream.getVideoTracks()[0];
         const ctl = new AbortController();
         const stopTrack = track.stop.bind(track);
