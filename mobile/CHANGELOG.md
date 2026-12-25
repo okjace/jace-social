@@ -1,5 +1,8 @@
 # Jace Social phone app changelog
 
+## 2.2.1
+- **Android no longer closes right after opening** when one of your group chats has no owner (its owner left or deleted their account). Anything the server sends that this version can't read now shows a message instead of closing the app.
+
 ## 2.2.0
 - **iPhone gets a new look** that matches the website's glass + glow: soft green, purple and blue glows drift behind every screen, following your accent colour (they stay still with Reduce Motion), and content sits on frosted panels.
 - **Liquid Glass on iOS 26**: the floating message box (its send button morphs in), call and voice controls, server cards, the call and voice bars, pop-up notices and the sign-in card use Apple's Liquid Glass. iOS 16 to 25 get frosted glass instead.
