@@ -22,7 +22,9 @@ class ApiError(val status: Int, message: String) : Exception(message)
 /** The Jace Social API (docs/api.md). One instance per signed-in account. */
 class Api(private val token: () -> String?) {
     val base = BuildConfig.API_BASE
-    val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false }
+    // coerceInputValues: a null from the server (e.g. a group whose owner left: "owner": null) gets the
+    // field's default instead of failing the whole answer.
+    val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false; coerceInputValues = true }
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 
     /** method + path ("/me") -> the answer's JSON text. Throws ApiError. */
@@ -52,9 +54,18 @@ class Api(private val token: () -> String?) {
         }
     }
 
-    suspend inline fun <reified T> get(path: String): T = json.decodeFromString(call("GET", path))
+    suspend inline fun <reified T> get(path: String): T = decode(call("GET", path))
     suspend inline fun <reified T> post(path: String, body: JsonObject = JsonObject(emptyMap())): T =
-        json.decodeFromString(call("POST", path, body.toString()))
+        decode(call("POST", path, body.toString()))
+
+    /** An answer the app can't read is an ApiError (shown as a message), never a crash. */
+    inline fun <reified T> decode(text: String): T = try {
+        json.decodeFromString(text)
+    } catch (e: kotlinx.serialization.SerializationException) {
+        throw ApiError(-1, "Jace Social sent something this version can't read. Check for an update.")
+    } catch (e: IllegalArgumentException) {
+        throw ApiError(-1, "Jace Social sent something this version can't read. Check for an update.")
+    }
 
     // --- the endpoints so far (more as screens are added)
     suspend fun me(): Me = get("/me")
@@ -64,13 +75,13 @@ class Api(private val token: () -> String?) {
     suspend fun pollJace(start: JaceStart): SignedIn? {
         val text = call("GET", "/auth/jace/poll?state=${start.state}&key=${start.poll_key}")
         if (json.parseToJsonElement(text).jsonObject.containsKey("pending")) return null
-        return json.decodeFromString(text)
+        return decode(text)
     }
     suspend fun startMinecraft(): DeviceCode = post("/auth/minecraft")
     suspend fun pollMinecraft(ticket: String): SignedIn? {
         val text = call("POST", "/auth/minecraft/poll", """{"ticket":${kotlinx.serialization.json.JsonPrimitive(ticket)}}""")
         if (json.parseToJsonElement(text).jsonObject.containsKey("pending")) return null
-        return json.decodeFromString(text)
+        return decode(text)
     }
     suspend fun signOut() { runCatching { call("POST", "/auth/signout") } }
 
@@ -94,7 +105,7 @@ class Api(private val token: () -> String?) {
             if (t is ChatTarget.Direct) put("to", JsonPrimitive(t.uuid))
         }
         val path = if (t is ChatTarget.Channel) "/channels/${t.id}/messages" else "/messages"
-        return json.decodeFromString<SentMessage>(call("POST", path, JsonObject(fields).toString())).message
+        return decode<SentMessage>(call("POST", path, JsonObject(fields).toString())).message
     }
 
     suspend fun edit(t: ChatTarget, id: Long, body: String) {
@@ -139,7 +150,7 @@ class Api(private val token: () -> String?) {
     suspend fun removeFriend(uuid: String) { call("DELETE", "/friends?uuid=$uuid") }
 
     // --- you
-    suspend fun updateMe(fields: JsonObject): Me = json.decodeFromString(call("PATCH", "/me", fields.toString()))
+    suspend fun updateMe(fields: JsonObject): Me = decode(call("PATCH", "/me", fields.toString()))
     suspend fun setAvatar(bytes: ByteArray, type: String) { callRaw("/me/avatar", bytes, type) }
     suspend fun removeAvatar() { call("DELETE", "/me/avatar") }
     suspend fun setBanner(bytes: ByteArray, type: String) { callRaw("/me/banner", bytes, type) }
@@ -172,7 +183,7 @@ class Api(private val token: () -> String?) {
     suspend fun createServer(name: String): String =
         json.parseToJsonElement(call("POST", "/servers", jo("name" to name).toString())).jsonObject["server"]!!.jsonObject["id"]!!.jsonPrimitive.content
     suspend fun invite(code: String): InvitePreview = get("/invites/${enc(code)}")
-    suspend fun joinInvite(code: String): JoinedServer = json.decodeFromString(call("POST", "/invites/${enc(code)}", "{}"))
+    suspend fun joinInvite(code: String): JoinedServer = decode(call("POST", "/invites/${enc(code)}", "{}"))
     suspend fun updateServer(id: String, fields: JsonObject) { call("PATCH", "/servers/$id", fields.toString()) }
     suspend fun deleteServer(id: String) { call("DELETE", "/servers/$id") }
     suspend fun setServerIcon(id: String, bytes: ByteArray, type: String) { callRaw("/servers/$id/icon", bytes, type) }
@@ -183,14 +194,14 @@ class Api(private val token: () -> String?) {
     /** your own uuid: leave; someone else: kick */
     suspend fun removeMember(id: String, uuid: String) { call("DELETE", "/servers/$id/members?uuid=$uuid") }
     suspend fun updateMember(id: String, fields: JsonObject) { call("PATCH", "/servers/$id/members", fields.toString()) }
-    suspend fun bans(id: String): List<Ban> = json.decodeFromString<BansData>(call("GET", "/servers/$id/bans")).bans
+    suspend fun bans(id: String): List<Ban> = decode<BansData>(call("GET", "/servers/$id/bans")).bans
     suspend fun ban(id: String, uuid: String, reason: String, deleteMessages: Boolean) {
         call("POST", "/servers/$id/bans", jo("uuid" to uuid, "reason" to reason, "delete_messages" to deleteMessages).toString())
     }
     suspend fun unban(id: String, uuid: String) { call("DELETE", "/servers/$id/bans?uuid=$uuid") }
     suspend fun addBot(id: String, bot: String) { call("POST", "/servers/$id/bots", jo("bot" to bot).toString()) }
     suspend fun createRole(id: String, name: String, color: String?): Role =
-        json.decodeFromString<RoleData>(call("POST", "/servers/$id/roles", jo("name" to name, "color" to color).toString())).role
+        decode<RoleData>(call("POST", "/servers/$id/roles", jo("name" to name, "color" to color).toString())).role
     suspend fun updateRole(id: String, role: String, fields: JsonObject) { call("PATCH", "/servers/$id/roles/$role", fields.toString()) }
     suspend fun deleteRole(id: String, role: String) { call("DELETE", "/servers/$id/roles/$role") }
     suspend fun reorderRoles(id: String, order: List<String>) { call("PUT", "/servers/$id/roles", jo("order" to order).toString()) }
@@ -212,13 +223,13 @@ class Api(private val token: () -> String?) {
     // --- messages: pins, slash commands, files
     suspend fun pins(channel: String): MessagesPage = get("/channels/$channel/pins")
     suspend fun pin(id: Long, on: Boolean) { call(if (on) "PUT" else "DELETE", "/messages/$id/pin") }
-    suspend fun commands(channel: String): List<Command> = json.decodeFromString<CommandsData>(call("GET", "/channels/$channel/commands")).commands
+    suspend fun commands(channel: String): List<Command> = decode<CommandsData>(call("GET", "/channels/$channel/commands")).commands
     suspend fun runCommand(channel: String, c: Command, args: Map<String, String>) {
         call("POST", "/channels/$channel/commands", jo("bot" to c.bot, "name" to c.name, "args" to JsonObject(args.mapValues { JsonPrimitive(it.value) })).toString())
     }
     /** Upload a file for a message straight to storage (not through the API, which has a size limit). */
     suspend fun upload(name: String, type: String, bytes: ByteArray, width: Int? = null, height: Int? = null): Attachment {
-        val slot: UploadSlot = json.decodeFromString(call("POST", "/uploads", jo("name" to name, "type" to type, "size" to bytes.size).toString()))
+        val slot: UploadSlot = decode(call("POST", "/uploads", jo("name" to name, "type" to type, "size" to bytes.size).toString()))
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url(slot.upload_url).put(bytes.toRequestBody(type.toMediaType()))
                 .header("x-upsert", "false").build()
@@ -230,12 +241,12 @@ class Api(private val token: () -> String?) {
         val fields = jo("body" to body, "reply_to" to replyTo, "to" to (t as? ChatTarget.Direct)?.uuid,
             "attachments" to json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(Attachment.serializer()), attachments))
         val path = if (t is ChatTarget.Channel) "/channels/${t.id}/messages" else "/messages"
-        return json.decodeFromString<SentMessage>(call("POST", path, fields.toString())).message
+        return decode<SentMessage>(call("POST", path, fields.toString())).message
     }
 
     // --- bots
-    suspend fun bots(): List<Bot> = json.decodeFromString<BotsData>(call("GET", "/bots")).bots
-    suspend fun directory(q: String): List<Person> = json.decodeFromString<PeopleData>(call("GET", "/bots/directory?q=${enc(q)}")).bots
+    suspend fun bots(): List<Bot> = decode<BotsData>(call("GET", "/bots")).bots
+    suspend fun directory(q: String): List<Person> = decode<PeopleData>(call("GET", "/bots/directory?q=${enc(q)}")).bots
     /** -> the bot and its token (only shown now) */
     suspend fun createBot(name: String): Pair<Bot, String> {
         val o = json.parseToJsonElement(call("POST", "/bots", jo("name" to name).toString())).jsonObject
@@ -244,7 +255,7 @@ class Api(private val token: () -> String?) {
     suspend fun updateBot(id: String, fields: JsonObject) { call("PATCH", "/bots/$id", fields.toString()) }
     suspend fun deleteBot(id: String) { call("DELETE", "/bots/$id") }
     suspend fun botToken(id: String): String = json.parseToJsonElement(call("POST", "/bots/$id/token", "{}")).jsonObject["token"]!!.jsonPrimitive.content
-    suspend fun botSession(id: String): BotLink = json.decodeFromString(call("POST", "/bots/$id/session", "{}"))
+    suspend fun botSession(id: String): BotLink = decode(call("POST", "/bots/$id/session", "{}"))
     suspend fun setBotAvatar(id: String, bytes: ByteArray, type: String) { callRaw("/bots/$id/avatar", bytes, type) }
     suspend fun botCode(id: String): String? =
         json.parseToJsonElement(call("GET", "/bots/$id")).jsonObject["code"]?.let { if (it is JsonPrimitive && it.isString) it.content else null }
@@ -267,7 +278,7 @@ class Api(private val token: () -> String?) {
         call("POST", "/calls", jo("to" to to, "call_id" to callId, "kind" to kind, "sdp" to sdp).toString())
     }
     suspend fun readCallSignal(id: Long): Signal = get<SignalData>("/calls?id=$id").signal
-    suspend fun voiceJoin(channel: String): VoiceJoin = json.decodeFromString(call("POST", "/channels/$channel/voice", jo("action" to "join").toString()))
+    suspend fun voiceJoin(channel: String): VoiceJoin = decode(call("POST", "/channels/$channel/voice", jo("action" to "join").toString()))
     suspend fun voiceLeave(channel: String) { runCatching { call("POST", "/channels/$channel/voice", jo("action" to "leave").toString()) } }
     suspend fun voiceState(channel: String, muted: Boolean? = null, deafened: Boolean? = null, streaming: Boolean? = null) {
         call("POST", "/channels/$channel/voice", jo("action" to "state", "muted" to muted, "deafened" to deafened, "streaming" to streaming).toString())
