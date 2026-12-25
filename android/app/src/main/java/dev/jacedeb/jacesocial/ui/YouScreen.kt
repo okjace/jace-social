@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,11 @@ fun YouScreen(session: Session, store: Store) {
                         hexColor(m.accent_color, JaceColors.green).copy(alpha = 0.7f), GLOW_PURPLE.copy(alpha = 0.4f))))) {
                         m.banner_url?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                     }
-                    Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // (the picture overlaps the banner; the negative space below it is taken back)
+                    Column(Modifier.padding(horizontal = 16.dp).layout { m, c ->
+                        val p = m.measure(c); val up = 36.dp.roundToPx()
+                        layout(p.width, p.height - up + 14.dp.roundToPx()) { p.place(0, -up) }
+                    }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Avatar(m.asPerson(), 80)
                         Text(m.shownName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Muted(listOfNotNull(m.handle?.let { "@$it" } ?: m.jace_name?.let { "@$it" }, m.minecraft_name?.let { "⛏ $it" }, m.pronouns).joinToString(" · "))
@@ -70,7 +75,8 @@ fun YouScreen(session: Session, store: Store) {
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = 12.dp).offset(y = (-8).dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassGroup {
                     NavRow("Edit profile", "Name, picture, banner, about me, links", icon = "👤") { nav.go("settings/profile") }
                     NavRow("Status", statusLabel(me?.status ?: "online"), icon = "🟢") { nav.go("settings/status") }

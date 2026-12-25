@@ -16,6 +16,7 @@ import dev.jacedeb.jacesocial.data.Session
 import dev.jacedeb.jacesocial.data.SignedIn
 import dev.jacedeb.jacesocial.data.Store
 import dev.jacedeb.jacesocial.ui.JaceBackdrop
+import dev.jacedeb.jacesocial.ui.JaceColors
 import dev.jacedeb.jacesocial.ui.JaceTheme
 import dev.jacedeb.jacesocial.data.Links
 import androidx.compose.ui.graphics.Color
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
             JaceTheme(me?.settings) {
                 // the glows behind every screen (ui/Glass.kt); screens are see-through over them
                 JaceBackdrop()
-                Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
+                Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = JaceColors.text) {
                     if (store == null) SignInScreen(session, inviting = links.collectAsState().value?.let { Links.inviteCode(it) } != null) else {
                         DisposableEffect(store) { store.start(); onDispose { store.stop() } }
                         MainScreen(session, store, startAt, links)

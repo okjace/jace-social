@@ -60,7 +60,8 @@ import dev.jacedeb.jacesocial.data.Store
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.net.URLEncoder
 
-fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+/** For a route: percent-encoded (navigation decodes %20, not the "+" URLEncoder gives for a space). */
+fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
 /** Signed in: tabs for chats, servers and you, with everything else opening on top. */
 @Composable
@@ -116,11 +117,13 @@ fun MainScreen(session: Session, store: Store, startAt: String? = null, links: M
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
 
     // test builds can ask to start on another screen (see MainActivity.testHooks); links open invites and chats
-    LaunchedEffect(startAt) { startAt?.let { nav.navigate(it) } }
+    // (only once the NavHost has its screens: navigating earlier throws "Navigation graph has not been set")
+    val ready = entry != null
+    LaunchedEffect(startAt, ready) { if (ready) startAt?.let { nav.navigate(it) } }
     if (links != null) {
         val link by links.collectAsState()
         // handled once (also when it came before signing in: it waited here until now)
-        LaunchedEffect(link) { link?.let { links.value = null; Links.route(it)?.let { r -> nav.navigate(r) } } }
+        LaunchedEffect(link, ready) { if (ready) link?.let { links.value = null; Links.route(it)?.let { r -> nav.navigate(r) } } }
     }
     // a new account: the welcome tour
     LaunchedEffect(me?.uuid) { if (me?.onboarded == false && me?.is_bot == false) nav.navigate("welcome") }

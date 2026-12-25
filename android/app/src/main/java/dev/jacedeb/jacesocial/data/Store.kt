@@ -86,7 +86,7 @@ class Store(private val session: Session, private val context: Context) {
             "message" -> {
                 refreshFriends()
                 Notify.show(me.value, e.str("name") ?: "A friend", "Sent you a message", important = true,
-                    muteKeys = listOfNotNull(e.str("from")), open = e.str("from")?.let { "chat/dm/$it?title=${java.net.URLEncoder.encode(e.str("name") ?: "", "UTF-8")}" })
+                    muteKeys = listOfNotNull(e.str("from")), open = e.str("from")?.let { "chat/dm/$it?title=${java.net.URLEncoder.encode(e.str("name") ?: "", "UTF-8").replace("+", "%20")}" })
                 clearTyping(e.str("from")?.let { "dm:$it" }, e.str("name"))
             }
             "dm_update" -> refreshFriends()
