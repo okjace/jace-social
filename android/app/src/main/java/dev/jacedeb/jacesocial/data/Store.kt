@@ -63,9 +63,42 @@ class Store(private val session: Session, private val context: Context) {
         scope.launch { delay(3_000); checkUpdate(auto = true) }
         scope.launch { while (isActive) { delay(3 * 3600_000L); checkUpdate(auto = true) } }
         scope.launch { live.events.collect { handle(it) } }
+        // unread counts stay current: every minute while the app is on screen (live events can be
+        // missed), and straight away when you come back to it
+        scope.launch { while (isActive) { delay(60_000); if (Notify.inForeground) refreshUnread() } }
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(resumed)
     }
 
+    private val resumed = androidx.lifecycle.LifecycleEventObserver { _, e ->
+        if (e == androidx.lifecycle.Lifecycle.Event.ON_START) refreshUnread()
+    }
+
+    /** Friends, group chats and servers again (their unread counts). */
+    fun refreshUnread() { refreshFriends(); refreshGroups(); refreshServers() }
+
+    /** You read a chat: its badge (and its server's) goes to 0 at once, then the real counts load. */
+    fun markedRead(t: ChatTarget) {
+        when (t) {
+            is ChatTarget.Direct -> friends.value = friends.value?.let { f ->
+                f.copy(friends = f.friends.map { if (it.uuid == t.uuid) it.copy(unread = 0) else it },
+                    others = f.others.map { if (it.uuid == t.uuid) it.copy(unread = 0) else it },
+                    jace = f.jace?.let { if (it.uuid == t.uuid) it.copy(unread = 0) else it })
+            }
+            is ChatTarget.Channel -> {
+                groups.value = groups.value.map { if (it.id == t.id) it.copy(unread = 0) else it }
+                servers.value = servers.value.map { s ->
+                    val n = s.channels?.get(t.id) ?: return@map s
+                    s.copy(unread = maxOf(0, s.unread - (n ?: 0)), channels = s.channels - t.id)
+                }
+            }
+        }
+        readSoon?.cancel()
+        readSoon = scope.launch { delay(800); if (t is ChatTarget.Direct) refreshFriends() else { refreshGroups(); refreshServers() } }
+    }
+    private var readSoon: Job? = null
+
     fun stop() {
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(resumed)
         calls.hangUp()
         voice.leave()
         heartbeat?.cancel()

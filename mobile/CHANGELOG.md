@@ -1,5 +1,9 @@
 # Jace Social phone app changelog
 
+## 2.3.1
+- **Unread numbers keep up** (Android): reading a chat or channel clears its badge, and its server's, straight away; the numbers also refresh when you come back to the app and every minute while it's open, so they don't go stale when a live update is missed.
+- iPhone: no changes (rebuilt as 2.3.1).
+
 ## 2.3.0
 - **Android gets the new look** (Android only): the website's glass + glow, like the iPhone app got in 2.2.0. Soft green, purple and blue glows sit behind every screen and follow your accent colour; content sits on see-through frosted panels with rounded corners. The message box floats over the chat, the tabs are a floating glass bar (with unread counts), servers are a grid of glass cards, a server opens with its banner, icon and how many members are online, and call and voice controls are round glass buttons. Chats has an "Online now" row of friends. The glows stay still (nothing moves on its own, so scrolling stays smooth), and they don't even fade in when animations are off on your phone or Less motion is on. Android 12 and newer soften the glows with a real blur.
 - **Your own profile** (Android): tap your card in You (or your name or picture in a chat) to see your profile as others see it, change your status there (online, idle, do not disturb, invisible, or a custom status with an emoji) and open Edit profile. Switching accounts is in You → Settings → Accounts.
