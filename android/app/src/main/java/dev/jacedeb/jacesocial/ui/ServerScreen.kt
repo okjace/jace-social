@@ -92,6 +92,9 @@ fun ServerScreen(session: Session, store: Store, id: String, title: String, open
         runCatching { session.api.server(id) }.onSuccess { detail = it; error = null; if (!it.onboarded) onboarding = true }.onFailure { error = it.message }
     }
     LaunchedEffect(id) { load() }
+    // the server's unread counts changed (you read a channel, a refresh): its channels' badges too
+    val counts = store.servers.collectAsState().value.firstOrNull { it.id == id }?.channels
+    LaunchedEffect(counts) { if (detail != null) load() }
     // live: channels, voice and members change; removed or deleted: leave the screen
     LaunchedEffect(id) {
         store.live.events.collect { e ->

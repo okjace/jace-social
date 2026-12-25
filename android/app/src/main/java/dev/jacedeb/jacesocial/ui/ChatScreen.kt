@@ -156,6 +156,7 @@ fun ChatScreen(session: Session, store: Store, target: ChatTarget, title: String
             perms = page.perms
             error = null
             session.api.markRead(target)
+            store.markedRead(target)
         } catch (e: Exception) {
             error = e.message
         }
