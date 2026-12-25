@@ -38,6 +38,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +75,7 @@ fun ChatsScreen(store: Store, open: (ChatTarget, String) -> Unit) {
         var adding by remember { mutableStateOf(false) }
         var removing by remember { mutableStateOf<Person?>(null) }
         var menuFor by remember { mutableStateOf<String?>(null) }
-        TopAppBar(title = { Text("Chats", fontWeight = FontWeight.Bold) },
+        TopAppBar(colors = glassBarColors(), title = { Text("Chats", fontWeight = FontWeight.Bold) },
             actions = {
                 IconButton(onClick = { nav.go("find-people") }) { Icon(Icons.Filled.Search, "Find people") }
                 IconButton(onClick = { nav.go("new-group") }) { Icon(Icons.Filled.GroupAdd, "New group chat") }
@@ -92,7 +96,7 @@ fun ChatsScreen(store: Store, open: (ChatTarget, String) -> Unit) {
                 val f = friends
                 if (f == null) { item { Text("Loading…", color = JaceColors.muted, modifier = Modifier.padding(16.dp)) }; return@LazyColumn }
                 item(key = "polyplus") {        // Poly+ chats (Polyfrost's), linked in the desktop app: PolyPlusScreen.kt
-                    Row(Modifier.fillMaxWidth().clickable { nav.go("polyplus") }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Row(Modifier.fillMaxWidth().pill().clickable { nav.go("polyplus") }.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(JaceColors.panel), contentAlignment = Alignment.Center) {
                             Text("P+", color = JaceColors.green, fontWeight = FontWeight.Bold)
@@ -104,29 +108,47 @@ fun ChatsScreen(store: Store, open: (ChatTarget, String) -> Unit) {
                         }
                     }
                 }
+                // the iPhone app's "Online now": friends who are around, a tap away
+                val online = f.friends.filter { it.online }.sortedBy { it.shownName.lowercase() }
+                if (online.isNotEmpty()) item(key = "online") {
+                    Column {
+                        SectionTitle("Online now — ${online.size}")
+                        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(online, key = { "on" + it.uuid }) { p ->
+                                Column(Modifier.width(76.dp).glass(RoundedCornerShape(20.dp), GlassLevel.Soft)
+                                    .clickable { open(ChatTarget.Direct(p.uuid), p.shownName) }.padding(vertical = 10.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Avatar(p, 46)
+                                    Text(p.shownName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 if (f.incoming.isNotEmpty()) {
                     item { SectionTitle("Friend requests — ${f.incoming.size}") }
                     items(f.incoming, key = { "in" + it.uuid }) { p ->
-                        PersonRow(p, "Wants to be friends") {
+                        Box(Modifier.pill()) { PersonRow(p, "Wants to be friends") {
                             IconButton(onClick = { store.friendAction { it.respondFriend(p.uuid, true) } }) {
                                 Icon(Icons.Filled.Check, "Accept", tint = JaceColors.green) }
                             IconButton(onClick = { store.friendAction { it.respondFriend(p.uuid, false) } }) {
                                 Icon(Icons.Filled.Close, "Decline", tint = JaceColors.muted) }
-                        }
+                        } }
                     }
                 }
                 if (f.outgoing.isNotEmpty()) {
                     item { SectionTitle("Sent requests — ${f.outgoing.size}") }
                     items(f.outgoing, key = { "out" + it.uuid }) { p ->
-                        PersonRow(p, "Waiting for them to accept") {
+                        Box(Modifier.pill()) { PersonRow(p, "Waiting for them to accept") {
                             TextButton(onClick = { store.friendAction { it.removeFriend(p.uuid) } }) { Text("Cancel", color = JaceColors.muted) }
-                        }
+                        } }
                     }
                 }
                 if (groups.isNotEmpty()) {
                     item { SectionTitle("Group chats") }
                     items(groups, key = { "g" + it.id }) { g ->
-                        Box(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menuFor = g.id }) { open(ChatTarget.Channel(g.id), g.name) }) {
+                        Box(Modifier.fillMaxWidth().pill().combinedClickable(onLongClick = { menuFor = g.id }) { open(ChatTarget.Channel(g.id), g.name) }) {
                             GroupRow(g, muted.contains(g.id))
                             DropdownMenu(expanded = menuFor == g.id, onDismissRequest = { menuFor = null }) {
                                 DropdownMenuItem(text = { Text("Group settings") }, onClick = { menuFor = null; nav.go("group/${g.id}") })
@@ -141,20 +163,20 @@ fun ChatsScreen(store: Store, open: (ChatTarget, String) -> Unit) {
                 item { SectionTitle("Direct messages") }
                 f.jace?.let { j ->           // the official Jace bot: help, and a person when you ask for one
                     item(key = "jace-bot") {
-                        Box(Modifier.fillMaxWidth().combinedClickable(onLongClick = {}) { open(ChatTarget.Direct(j.uuid), "Jace") }) {
+                        Box(Modifier.fillMaxWidth().pill().combinedClickable(onLongClick = {}) { open(ChatTarget.Direct(j.uuid), "Jace") }) {
                             PersonRow(j, if (j.unread > 0) "New message" else "Ask me anything about Jace Social")
                         }
                     }
                 }
                 items(f.others, key = { "other-" + it.uuid }) { p ->
-                    Box(Modifier.fillMaxWidth().combinedClickable(onLongClick = {}) { open(ChatTarget.Direct(p.uuid), p.shownName) }) {
+                    Box(Modifier.fillMaxWidth().pill().combinedClickable(onLongClick = {}) { open(ChatTarget.Direct(p.uuid), p.shownName) }) {
                         PersonRow(p, "Not a friend")
                     }
                 }
                 val sorted = f.friends.sortedWith(compareByDescending<Person> { it.unread }
                     .thenByDescending { it.online }.thenBy { it.shownName.lowercase() })
                 items(sorted, key = { it.uuid }) { p ->
-                    Box(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menuFor = p.uuid }) { open(ChatTarget.Direct(p.uuid), p.shownName) }) {
+                    Box(Modifier.fillMaxWidth().pill().combinedClickable(onLongClick = { menuFor = p.uuid }) { open(ChatTarget.Direct(p.uuid), p.shownName) }) {
                         PersonRow(p, if (p.online) describe(p) else "Offline")
                         DropdownMenu(expanded = menuFor == p.uuid, onDismissRequest = { menuFor = null }) {
                             DropdownMenuItem(text = { Text("Message") }, onClick = { menuFor = null; open(ChatTarget.Direct(p.uuid), p.shownName) })

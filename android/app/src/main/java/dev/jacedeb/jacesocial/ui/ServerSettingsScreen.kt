@@ -78,7 +78,7 @@ fun ServerSettingsScreen(id: String) {
     val reload: () -> Unit = { scope.launch { load() } }
     val detail = d
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        TopAppBar(colors = glassBarColors(), navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = { Text(detail?.server?.name ?: "Server settings", fontWeight = FontWeight.Bold) })
         if (detail == null) { Muted("Loading…", small = false); return@Column }
         val p = detail.perms

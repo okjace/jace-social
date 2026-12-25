@@ -26,6 +26,10 @@ on:
         description: "Only the iPhone app and its package (pull requests that change only those: ios-check.yml)"
         type: boolean
         default: false
+      android_only:
+        description: "Only the Android app (pull requests that change it: android-check.yml)"
+        type: boolean
+        default: false
       macos:
         description: "The macOS runner for the iPhone jobs (pull requests use the Intel pool when the arm64 one is full)"
         type: string
@@ -54,6 +58,8 @@ jobs:
         env:
           JACE_API_BASE: http://10.0.2.2:8787   # the fake API on the runner (debug builds only; not released)
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
       - name: Name it
         run: |
           mkdir -p ../dist
@@ -124,6 +130,7 @@ jobs:
 
   ios-kit:
     # the JaceSocialKit package on its own: builds it and runs its tests on an iPhone simulator
+    if: ${{ !inputs.android_only }}
     runs-on: ${{ inputs.macos }}
     timeout-minutes: 40
     steps:
@@ -144,6 +151,7 @@ jobs:
           grep -E "Test Case .* (passed|failed)|Executed" test.log | tail -30
 
   ios:
+    if: ${{ !inputs.android_only }}
     runs-on: ${{ inputs.macos }}
     timeout-minutes: 80   # (Intel runners, used for pull requests, take about twice as long)
     defaults:
@@ -228,7 +236,7 @@ jobs:
   ios12:
     # the app for older iPhones (ios12/: UIKit, iOS 12+). GitHub's simulators only have new iOS
     # versions, so it's tested there; the release check below makes sure it still allows iOS 12.
-    if: ${{ !inputs.ios_only }}
+    if: ${{ !inputs.ios_only && !inputs.android_only }}
     runs-on: macos-15
     timeout-minutes: 40
     defaults:

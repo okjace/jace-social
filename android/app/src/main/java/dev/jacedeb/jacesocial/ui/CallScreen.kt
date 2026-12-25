@@ -4,6 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -45,9 +55,11 @@ import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 
-/** A video (camera or screen) from WebRTC. */
+/** A video (camera or screen) from WebRTC. While one is full screen the others aren't drawn
+ *  (video surfaces on top of each other don't keep their order). */
 @Composable
-fun VideoView(track: VideoTrack, modifier: Modifier = Modifier, mirror: Boolean = false, fill: Boolean = false) {
+fun VideoView(track: VideoTrack, modifier: Modifier = Modifier, mirror: Boolean = false, fill: Boolean = false, full: Boolean = false) {
+    if (!full && FullScreenVideo.track != null) { Box(modifier.background(Color.Black)); return }
     AndroidView(modifier = modifier, factory = { ctx ->
         SurfaceViewRenderer(ctx).apply {
             init(Rtc.egl.eglBaseContext, null)
@@ -59,13 +71,58 @@ fun VideoView(track: VideoTrack, modifier: Modifier = Modifier, mirror: Boolean 
         onRelease = { v -> (v.tag as? VideoTrack)?.let { runCatching { it.removeSink(v) } }; v.release() })
 }
 
-/** A round button for calls: icon text, label, red for hanging up. */
+/** The camera or shared screen shown full screen: double-tap one in a call or a voice room, double-tap
+ *  again (or Back) to leave. */
+object FullScreenVideo {
+    var track by mutableStateOf<VideoTrack?>(null)
+    var mirror by mutableStateOf(false)
+}
+
+/** Over a video: double-tap it for full screen. */
+@Composable
+fun BoxScope.DoubleTapForFullScreen(track: VideoTrack, mirror: Boolean = false) {
+    Box(Modifier.matchParentSize().pointerInput(track) {
+        detectTapGestures(onDoubleTap = { FullScreenVideo.mirror = mirror; FullScreenVideo.track = track })
+    })
+}
+
+/** The full screen video, over everything (MainScreen). `tracks`: the videos there are now; when its
+ *  video ends (the call ends, they stop sharing), full screen ends too. */
+@Composable
+fun FullScreenVideoLayer(tracks: List<VideoTrack>) {
+    val t = FullScreenVideo.track ?: return
+    if (t !in tracks) { LaunchedEffect(t) { FullScreenVideo.track = null }; return }
+    val exit = { FullScreenVideo.track = null }
+    BackHandler(onBack = exit)
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        // the status and navigation bars hide (a swipe shows them for a moment)
+        val window = view.context.findActivity()?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        VideoView(t, Modifier.fillMaxSize(), mirror = FullScreenVideo.mirror, full = true)
+        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { exit() }) })
+        Text("Double-tap to leave full screen", color = Color.White, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp)
+                .background(Color(0x66000000), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 5.dp))
+    }
+}
+
+private fun android.content.Context.findActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c; c = c.baseContext }
+    return null
+}
+
+/** A round glass button for calls: icon text, label, red for hanging up. */
 @Composable
 fun CallButton(icon: String, label: String, on: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(6.dp)) {
-        Box(Modifier.size(58.dp).clip(CircleShape)
-            .background(if (danger) JaceColors.red else if (on) JaceColors.text else JaceColors.panel).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center) { Text(icon, style = MaterialTheme.typography.titleLarge) }
+        GlassTextButton(icon, label, tint = if (danger) JaceColors.red else if (on) JaceColors.text else null, onClick = onClick)
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = JaceColors.muted)
     }
@@ -81,18 +138,27 @@ fun CallScreen(onMinimize: () -> Unit) {
     val peer = store.person(c.peer) ?: Person(c.peer, c.peerName)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(c.state) { while (c.state == "in-call") { now = System.currentTimeMillis(); delay(1000) } }
-    Column(Modifier.fillMaxSize().background(JaceColors.bg).padding(top = 40.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    JaceBackdrop(animate = false)
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(top = 12.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             if (c.state == "in-call") TextButton(onClick = onMinimize) { Text("⌄ Back to the app") }
         }
         val remote = c.remoteScreen ?: c.remoteCamera
         if (remote != null) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(24.dp)).background(Color.Black)) {
                 VideoView(remote, Modifier.fillMaxSize())
-                if (c.remoteScreen != null && c.remoteCamera != null)
-                    VideoView(c.remoteCamera!!, Modifier.align(Alignment.TopEnd).padding(8.dp).width(110.dp).aspectRatio(0.75f).clip(RoundedCornerShape(10.dp)), fill = true)
-                c.camera?.let { VideoView(it, Modifier.align(Alignment.BottomEnd).padding(8.dp).width(100.dp).aspectRatio(0.75f).clip(RoundedCornerShape(10.dp)), mirror = true, fill = true) }
+                DoubleTapForFullScreen(remote)
+                val cam = c.remoteCamera
+                if (c.remoteScreen != null && cam != null) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).width(110.dp).aspectRatio(0.75f).clip(RoundedCornerShape(14.dp))) {
+                    VideoView(cam, Modifier.fillMaxSize(), fill = true)
+                    DoubleTapForFullScreen(cam)
+                }
+                c.camera?.let { mine -> Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).width(100.dp).aspectRatio(0.75f).clip(RoundedCornerShape(14.dp))) {
+                    VideoView(mine, Modifier.fillMaxSize(), mirror = true, fill = true)
+                    DoubleTapForFullScreen(mine, mirror = true)
+                } }
             }
+            Muted("Double-tap a video for full screen")
         } else {
             Spacer(Modifier.weight(0.4f))
             Avatar(peer, 120)
@@ -104,10 +170,14 @@ fun CallScreen(onMinimize: () -> Unit) {
                 else -> c.startedAt?.let { val s = (now - it) / 1000; "%d:%02d".format(s / 60, s % 60) } ?: ""
             }, small = false)
             if (c.noMic && c.state == "in-call") Muted("No microphone - you can listen, but they can't hear you")
-            c.camera?.let { VideoView(it, Modifier.padding(16.dp).width(140.dp).aspectRatio(0.75f).clip(RoundedCornerShape(12.dp)), mirror = true, fill = true) }
+            c.camera?.let { mine -> Box(Modifier.padding(16.dp).width(140.dp).aspectRatio(0.75f).clip(RoundedCornerShape(18.dp))) {
+                VideoView(mine, Modifier.fillMaxSize(), mirror = true, fill = true)
+                DoubleTapForFullScreen(mine, mirror = true)
+            } }
             Spacer(Modifier.weight(0.6f))
         }
-        FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.padding(top = 12.dp, start = 12.dp, end = 12.dp)
+            .glass(RoundedCornerShape(36.dp), GlassLevel.Soft).padding(horizontal = 6.dp, vertical = 4.dp)) {
             when (c.state) {
                 "ringing" -> {
                     CallButton("✕", "Decline", danger = true) { store.calls.hangUp() }
@@ -150,8 +220,9 @@ fun VoiceRoomScreen() {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(videos, key = { it.first + it.third }) { (uuid, track, kind) ->
                 val who = r.participants.firstOrNull { it.uuid == uuid }?.person ?: store.person(uuid)
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color.Black)) {
                     VideoView(track, Modifier.fillMaxSize(), mirror = uuid == me?.uuid && kind == "camera")
+                    DoubleTapForFullScreen(track, mirror = uuid == me?.uuid && kind == "camera")
                     Text("${if (kind == "screen") "🖥 " else ""}${who?.shownName ?: "Someone"}${if (uuid == me?.uuid) " (you)" else ""}",
                         color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
                             .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -159,7 +230,8 @@ fun VoiceRoomScreen() {
             }
             items(r.participants, key = { "p" + it.uuid }) { p ->
                 val person = p.person ?: store.person(p.uuid) ?: Person(p.uuid, "Someone")
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { nav.profile(p.uuid, r.serverId) }.padding(vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), GlassLevel.Soft)
+                    .clickable { nav.profile(p.uuid, r.serverId) }.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Avatar(person, 40)
                     Spacer(Modifier.width(12.dp))
                     Text(person.shownName + if (p.uuid == me?.uuid) " (you)" else "", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -168,7 +240,9 @@ fun VoiceRoomScreen() {
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+        if (videos.isNotEmpty()) Muted("Double-tap a camera or screen for full screen")
+        FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()
+            .glass(RoundedCornerShape(36.dp), GlassLevel.Soft).padding(horizontal = 6.dp, vertical = 4.dp)) {
             CallButton(if (r.muted) "🔇" else "🎙", if (r.muted) "Unmute" else "Mute", on = r.muted) { store.voice.toggleMute() }
             CallButton("🎧", if (r.deafened) "Undeafen" else "Deafen", on = r.deafened) { store.voice.toggleDeafen() }
             CallButton("🔊", "Speaker", on = r.speaker) { store.voice.toggleSpeaker() }

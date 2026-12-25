@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 
 /** Sign in with Jace (in the browser) or with Minecraft (a code at microsoft.com/link). */
 @Composable
-fun SignInScreen(session: Session) {
+fun SignInScreen(session: Session, inviting: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<String?>(null) }       // what we're waiting for
@@ -82,11 +82,11 @@ fun SignInScreen(session: Session) {
     }
 
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Card(Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = JaceColors.panel)) {
+        Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().glass(RoundedCornerShape(30.dp), GlassLevel.Strong)) {
             Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Jace Social", color = JaceColors.green, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Friends, chat and servers - with Minecraft built in.", color = JaceColors.muted, textAlign = TextAlign.Center)
+                if (inviting) Text("Sign in and you'll join the server from your invite.", color = JaceColors.green, textAlign = TextAlign.Center)
                 val dc = code
                 if (dc != null) {
                     Text("Go to ${dc.verification_uri} and enter this code:", textAlign = TextAlign.Center)

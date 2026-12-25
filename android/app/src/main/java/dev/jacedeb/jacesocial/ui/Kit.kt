@@ -81,7 +81,7 @@ interface AppNav {
 fun Page(title: String, actions: @Composable () -> Unit = {}, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        TopAppBar(colors = glassBarColors(),
             navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = { Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = { actions() })
@@ -259,6 +259,6 @@ fun share(context: Context, text: String) {
 
 @Composable
 fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(JaceColors.panel).padding(12.dp),
+    Column(modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }

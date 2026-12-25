@@ -202,7 +202,17 @@ data class Group(val id: String, val name: String = "", val icon_url: String? = 
 data class GroupsData(val groups: List<Group> = emptyList())
 
 @Serializable
-data class ServerItem(val id: String, val name: String = "", val icon_url: String? = null, val role: String = "", val unread: Int = 0)
+data class ServerItem(val id: String, val name: String = "", val icon_url: String? = null, val role: String = "", val unread: Int = 0,
+                      /** each channel's unread count (newer servers), so muted channels can be left out */
+                      val channels: Map<String, Int?>? = null) {
+    /** The server's badge: its unread messages without muted channels (0 if the whole server is
+     *  muted), like the website. Older servers without `channels` give their total. */
+    fun unreadSkipping(muted: Collection<String>): Int = when {
+        muted.contains(id) -> 0
+        channels != null -> channels.entries.sumOf { (cid, n) -> if (muted.contains(cid)) 0 else (n ?: 0) }
+        else -> unread
+    }
+}
 
 @Serializable
 data class ServersData(val servers: List<ServerItem> = emptyList())

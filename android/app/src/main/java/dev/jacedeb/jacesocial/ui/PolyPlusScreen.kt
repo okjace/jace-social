@@ -235,7 +235,7 @@ fun PolyChatScreen(id: Int, title: String) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopAppBar(navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        TopAppBar(colors = glassBarColors(), navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = { Column { Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Muted("Poly+") } })
         error?.let { Text(it, color = JaceColors.red, modifier = Modifier.padding(horizontal = 16.dp)) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {

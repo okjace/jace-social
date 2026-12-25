@@ -16,6 +16,7 @@ STEVE, ALEX, ZED, BOT = "b" * 32, "c" * 32, "d" * 32, "0000000000000000000000000
 SID = "22222222-2222-2222-2222-222222222222"
 GROUP = "33333333-3333-3333-3333-333333333333"
 GENERAL, VOICE, RULES = "44444444-4444-4444-4444-444444444444", "55555555-5555-5555-5555-555555555555", "66666666-6666-6666-6666-666666666666"
+LAB, LAB_MUTED = "77777777-7777-7777-7777-777777777777", "77777777-7777-7777-7777-777777777772"
 AVATAR = "https://mc-heads.net/avatar/{}/64"
 
 
@@ -86,12 +87,15 @@ SERVER = {
 
 FIXTURES = {
     "/me": dict(PEOPLE[ME], display_name=None, minecraft_linked=True, jace_linked=True, inbox="demo-inbox",
-                realtime={"url": "", "key": ""}, settings={}, onboarded=True),
+                realtime={"url": "", "key": ""}, settings={"muted": [LAB_MUTED]}, onboarded=True),
     "/friends": {"friends": [PEOPLE[STEVE], PEOPLE[ALEX], PEOPLE[ZED]], "incoming": [person("e" * 32, "Notch", online=False)],
                  "outgoing": [person("f" * 32, "Herobrine", online=False)]},
     "/groups": {"groups": [{"id": GROUP, "name": "Build team", "icon_url": None, "owner": ME,
                             "members": [PEOPLE[ME], PEOPLE[STEVE], PEOPLE[ALEX]], "unread": 1, "last_message_at": at(15)}]},
-    "/servers": {"servers": [{"id": SID, "name": "Jace Craft", "icon_url": None, "role": "owner", "unread": 2}]},
+    # channels: each channel's unread count; the muted one (settings.muted) doesn't count on the badge (3, not 12)
+    "/servers": {"servers": [{"id": SID, "name": "Jace Craft", "icon_url": None, "role": "owner", "unread": 2, "channels": {GENERAL: 2}},
+                             {"id": LAB, "name": "Redstone Lab", "icon_url": None, "role": "member", "unread": 12,
+                              "channels": {"77777777-7777-7777-7777-777777777771": 3, LAB_MUTED: 9}}]},
     f"/servers/{SID}": SERVER,
     "/bots": {"bots": [dict(PEOPLE[BOT], uuid="0" * 31 + "b", name="Helper", bio="Says hi and counts", bot_public=False, bot_enabled=True,
                             has_program=False, has_code=True, bot_commands=[])]},
@@ -154,6 +158,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"messages": msgs, "people": PEOPLE, "replies": replies_for(msgs), "perms": 2147483647})
             return self.reply(200, {"message": add(CHANNELS.setdefault(cid, []), channel_id=cid, body=body.get("body", ""),
                                                    reply_to=body.get("reply_to"))})
+        if path.startswith("/invites/") and method == "POST":  # joining from an invite link
+            if path.split("/")[2] == "expired":
+                return self.reply(404, {"error": "This invite is invalid or has expired"})
+            return self.reply(200, {"server": {"id": SID, "name": "Jace Craft", "icon_url": None, "members": 4, "online": 3}, "already": True})
         if path == "/users" and method == "GET":                # Find people
             return self.reply(200, {"users": [dict(PEOPLE[ZED], is_friend=True)]})
         if path == "/polyplus/chats/7/messages" and method == "POST":

@@ -30,6 +30,8 @@ object JaceColors {
     val online = Color(0xFF239A60)              // Jace OneClient's success
     var gray by mutableStateOf(Color(0xFF5C6370)); private set
     var light by mutableStateOf(false); private set
+    /** Settings -> Appearance -> Less motion */
+    var lessMotion by mutableStateOf(false)
 
     fun apply(theme: String, accent: Color) {
         light = theme == "light"
@@ -68,6 +70,7 @@ fun JaceTheme(settings: Settings? = null, content: @Composable () -> Unit) {
     val system = isSystemInDarkTheme()
     val theme = when (val t = settings?.theme ?: "dark") { "system" -> if (system) "dark" else "light"; else -> t }
     JaceColors.apply(theme, hexColor(settings?.accent, ONECLIENT_ACCENT))
+    JaceColors.lessMotion = settings?.reduce_motion == true
     val c = JaceColors
     val scheme = if (c.light) lightColorScheme(
         primary = c.green, onPrimary = c.onGreen, background = c.bg, onBackground = c.text, surface = c.panel, onSurface = c.text,
