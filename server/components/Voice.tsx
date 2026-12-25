@@ -2,6 +2,7 @@
 // Voice room UI: the connected bar in the sidebar, the room view with everyone's tiles and
 // screen shares, and the list of who's in a voice channel.
 import { StreamVideo } from "./StreamVideo";
+import { toggleFullscreen } from "@/lib/fullscreen";
 import { useEffect, useRef, useState } from "react";
 import type { Person } from "@/lib/client";
 import { canUseCamera } from "@/lib/media";
@@ -94,7 +95,7 @@ export function VoiceRoom({ voice, state, channelId, channelName, people, me, ca
   return (
     <div className="voice-room">
       {focused && (
-        <div className="voice-stage" onDoubleClick={(e) => void (e.currentTarget as HTMLElement).requestFullscreen?.().catch(() => {})}>
+        <div className="voice-stage" onDoubleClick={toggleFullscreen}>
           <Video stream={state.screens[focused]} muted={focused === me.uuid} />
           <span className="stage-label">🖥️ {focused === me.uuid ? "You are sharing your screen" : `${people[focused]?.name ?? "Someone"}'s screen`} · double-click for full screen</span>
         </div>

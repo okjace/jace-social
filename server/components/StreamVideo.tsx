@@ -4,6 +4,7 @@
 // dark and paused - right-click showed "Play"), and play() is called again whenever the video
 // becomes ready, a track resumes, or something pauses it. Sound plays separately (lib/calls.ts, voice.ts).
 import { useEffect, useRef } from "react";
+import { toggleFullscreen } from "@/lib/fullscreen";
 
 export function StreamVideo({ stream, mirror, className }: { stream: MediaStream; mirror?: boolean; className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -34,6 +35,6 @@ export function StreamVideo({ stream, mirror, className }: { stream: MediaStream
   }, [stream]);
   return <video ref={ref} autoPlay playsInline muted className={className}
     style={mirror ? { transform: "scaleX(-1)" } : undefined}
-    onDoubleClick={(e) => void e.currentTarget.requestFullscreen?.().catch(() => {})}
+    onDoubleClick={toggleFullscreen}
     onContextMenu={(e) => e.preventDefault()} />;
 }

@@ -1,5 +1,8 @@
 # Jace Social desktop app changelog
 
+## 1.0.25
+- **Full screen works**: double-click a camera or a shared screen in a call or voice channel to fill the screen, and double-click again (or press Esc) to go back.
+
 ## 1.0.24
 - **Jace Social moved to social.jace.company.** The app opens the new address, and the first time it brings your sign-in along, so you stay signed in. The old address (jace-social.vercel.app) keeps working for older versions.
 
