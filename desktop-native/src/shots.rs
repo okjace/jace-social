@@ -133,6 +133,33 @@ impl App {
                     use crate::app::Page;
                     let page = match p { "people" => Page::FindPeople, "reports" => Page::Reports, "appeals" => Page::Appeals(None), "poly" => Page::PolyPlus, "broadcast" => Page::Broadcast, other => Page::Discover(other.to_string()) };
                     self.go_page(page);
+                } else if let Some(kind) = step.strip_prefix("callview:") {
+                    // callview:voice|stage - a pretend room with the mock's people, in the Call tab
+                    let me = self.me_uuid();
+                    let mk = |uuid: &str, speaker: Option<bool>, muted: bool| crate::calls::Participant { uuid: uuid.to_string(), muted, deafened: false, streaming: false, person: None, speaker };
+                    let stage = kind == "stage";
+                    let (b, c) = ("b".repeat(32), "c".repeat(32));
+                    let participants = vec![
+                        mk(&me, stage.then_some(true), false),
+                        mk(&b, stage.then_some(true), true),
+                        mk(&c, stage.then_some(false), false),
+                        mk("00000000000000000000000000000ace", stage.then_some(false), false),
+                    ];
+                    {
+                        let mut v = self.calls.view.lock();
+                        v.room = Some(crate::calls::RoomView { channel: "55555555-5555-5555-5555-555555555555".into(), server: Some("22222222-2222-2222-2222-222222222222".into()), name: if stage { "Town hall".into() } else { "Hangout".into() }, participants, connecting: false, can_speak: true, can_stream: true });
+                        v.connected = [b.clone(), c.clone()].into_iter().collect();
+                    }
+                    self.open_call_view();
+                } else if let Some(text) = step.strip_prefix("send:") {
+                    // send:<text> in the open chat
+                    if let Some(k) = self.open.as_ref().map(|t| t.key()) {
+                        // (once: this part of a step runs on every frame of its first 50 ms)
+                        if let Some(c) = self.chats.get_mut(&k).filter(|c| !c.messages.iter().any(|m| m.body == text)) {
+                            c.draft = text.to_string();
+                            self.send();
+                        }
+                    }
                 } else if step == "signin" {
                     self.phase = Phase::SignedOut;
                 }

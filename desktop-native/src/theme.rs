@@ -275,6 +275,13 @@ impl Theme {
     pub fn glass_soft_fill(&self) -> Color32 {
         alpha(self.panel2, self.glass_soft)
     }
+    /// Windows and popups: the website blurs what's behind them (backdrop-filter), which egui
+    /// can't, so they're the panel colour laid solid over the backdrop instead of see-through.
+    pub fn window_fill(&self) -> Color32 {
+        let a = self.glass_strong.max(0.9);
+        let mix = |p: u8, d: u8| (p as f32 * a + d as f32 * (1.0 - a)).round() as u8;
+        Color32::from_rgb(mix(self.panel.r(), self.deep.r()), mix(self.panel.g(), self.deep.g()), mix(self.panel.b(), self.deep.b()))
+    }
     pub fn glass_line(&self) -> Color32 {
         alpha(self.text, 0.09)
     }
@@ -288,7 +295,7 @@ impl Theme {
         let cr = CornerRadius::same(self.control_radius.round() as u8);
         vis.override_text_color = Some(self.text);
         vis.panel_fill = Color32::TRANSPARENT;
-        vis.window_fill = self.panel;
+        vis.window_fill = self.window_fill();
         vis.window_stroke = Stroke::new(1.0, self.glass_line());
         vis.window_corner_radius = CornerRadius::same(self.radius.round() as u8);
         vis.extreme_bg_color = alpha(self.deep, 0.75);
@@ -299,7 +306,12 @@ impl Theme {
         vis.selection.bg_fill = alpha(self.accent, 0.35);
         vis.selection.stroke = Stroke::new(1.0, self.accent);
         vis.text_cursor.stroke = Stroke::new(2.0, self.accent);
-        vis.menu_corner_radius = cr;
+        vis.menu_corner_radius = CornerRadius::same(12);
+        // soft, deep shadows under windows and menus (the website's box-shadow: 0 30px 80px)
+        let shadow = Color32::from_black_alpha(if self.light { 40 } else { 120 });
+        vis.window_shadow = egui::epaint::Shadow { offset: [0, 18], blur: 48, spread: 0, color: shadow };
+        vis.popup_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: shadow };
+        vis.interact_cursor = Some(egui::CursorIcon::PointingHand);
         let w = &mut vis.widgets;
         for (s, fill) in [
             (&mut w.noninteractive, Color32::TRANSPARENT),
@@ -315,8 +327,12 @@ impl Theme {
         }
         w.noninteractive.bg_stroke = Stroke::new(1.0, self.glass_line());
         w.noninteractive.fg_stroke = Stroke::new(1.0, self.text);
-        w.inactive.bg_stroke = Stroke::new(1.0, alpha(self.text, 0.22));
-        w.hovered.bg_stroke = Stroke::new(1.0, alpha(self.text, 0.18));
+        // flat buttons with a hairline, lit on hover (globals.css .btn)
+        w.inactive.bg_stroke = Stroke::new(1.0, alpha(self.text, 0.10));
+        w.hovered.bg_stroke = Stroke::new(1.0, alpha(self.text, 0.16));
+        w.open.bg_stroke = Stroke::new(1.0, alpha(self.text, 0.16));
+        w.hovered.expansion = 0.0;
+        w.active.expansion = 0.0;
         w.active.bg_stroke = Stroke::new(1.0, self.accent);
         // the slider's rail is drawn with the inactive fill: the accent up to the knob shows it
         vis.slider_trailing_fill = true;
@@ -333,7 +349,8 @@ impl Theme {
             ]
             .into();
             s.spacing.item_spacing = egui::vec2(8.0, 6.0);
-            s.spacing.button_padding = egui::vec2(12.0, 6.0);
+            s.spacing.button_padding = egui::vec2(14.0, 7.0);
+            s.spacing.menu_margin = egui::Margin::same(6);
             s.spacing.interact_size.y = size + 14.0;
             s.spacing.scroll.floating = true;
             s.spacing.scroll.bar_width = 8.0;

@@ -242,7 +242,7 @@ impl App {
         let mut close = false;
         crate::motion::grow_modal(ctx, egui::Id::new("settings"));
         let modal = egui::Modal::new(egui::Id::new("settings"))
-            .frame(egui::Frame::new().fill(t.glass_strong_fill()).stroke(Stroke::new(1.0, alpha(t.text, 0.14))).corner_radius(16.0))
+            .frame(egui::Frame::new().fill(t.window_fill()).stroke(Stroke::new(1.0, alpha(t.text, 0.14))).corner_radius(16.0))
             .show(ctx, |ui| {
                 ui.set_width(w);
                 ui.set_height(h);

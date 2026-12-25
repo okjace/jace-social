@@ -29,7 +29,8 @@ pub enum Msg {
     Server(ServerDetail),
     Page { key: String, page: MessagesPage, older: bool, before: Option<i64> },
     PageFailed { key: String, older: bool },
-    Sent { key: String, result: Result<Message, ApiError> },
+    /// `local`: the id of the message shown while it was sending (0 for a slash command)
+    Sent { key: String, local: i64, result: Result<Message, ApiError> },
     Picked { key: String, files: Vec<PendingFile> },
     SignedIn(Result<String, ApiError>),
     DeviceCode(DeviceCode),
@@ -97,6 +98,8 @@ pub enum Page {
     Appeals(Option<String>),
     PolyPlus,
     Broadcast,
+    /// the call or voice / stage channel you're in, big (src/ui_call.rs)
+    Call,
 }
 
 #[derive(PartialEq, Clone, Copy, Debug)]
@@ -121,6 +124,12 @@ pub struct SignIn {
 pub struct Chat {
     pub target: Target,
     pub messages: Vec<Message>,
+    /// your messages still on their way (shown at once, with ids below 0)
+    pub outbox: Vec<Message>,
+    /// something new came while the newest page was loading: load it again after
+    pub load_again: bool,
+    /// the files going with each of them (back in the box if sending fails)
+    pub outbox_files: Vec<(i64, Vec<PendingFile>)>,
     pub replies: HashMap<i64, ReplyPreview>,
     pub loaded: bool,
     pub loading: bool,
@@ -178,6 +187,9 @@ impl Chat {
             files: vec![],
             sending: false,
             previews: None,
+            outbox: Vec::new(),
+            load_again: false,
+            outbox_files: Vec::new(),
             last_typing: None,
             revealed: HashSet::new(),
             perms: None,
@@ -204,6 +216,10 @@ pub struct App {
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     jobs: Sender<Job>,
+    /// chat traffic gets its own workers, so it never waits behind pictures and page loads:
+    /// loading the open chat (two workers) and sending (one, so messages keep their order)
+    chat_jobs: Sender<Job>,
+    send_jobs: Sender<Job>,
     pub images: Images,
     pub prefs: Prefs,
     pub phase: Phase,
@@ -309,10 +325,13 @@ impl App {
         let api = Arc::new(Api::new());
         let (tx, rx) = unbounded::<Msg>();
         let (jobs, job_rx) = unbounded::<Job>();
-        for i in 0..4 {
-            let (rx, tx, api, ctx) = (job_rx.clone(), tx.clone(), api.clone(), ctx.clone());
+        let (chat_jobs, chat_rx) = unbounded::<Job>();
+        let (send_jobs, send_rx) = unbounded::<Job>();
+        let lanes = (0..6).map(|i| (format!("api-{i}"), job_rx.clone())).chain((0..2).map(|i| (format!("chat-{i}"), chat_rx.clone()))).chain(std::iter::once(("send".to_string(), send_rx)));
+        for (name, job_rx) in lanes {
+            let (rx, tx, api, ctx) = (job_rx, tx.clone(), api.clone(), ctx.clone());
             std::thread::Builder::new()
-                .name(format!("api-{i}"))
+                .name(name)
                 .spawn(move || {
                     for job in rx {
                         if let Some(m) = job(&api) {
@@ -346,6 +365,8 @@ impl App {
             tx,
             rx,
             jobs,
+            chat_jobs,
+            send_jobs,
             images,
             prefs,
             phase: Phase::Starting,
@@ -501,6 +522,11 @@ impl App {
         let _ = self.jobs.send(Box::new(f));
     }
 
+    /// The same on the chat lane (loading messages).
+    pub fn spawn_chat(&self, f: impl FnOnce(&Api) -> Option<Msg> + Send + 'static) {
+        let _ = self.chat_jobs.send(Box::new(f));
+    }
+
     pub fn toast(&mut self, s: impl Into<String>) {
         self.toast = Some((s.into(), Instant::now()));
     }
@@ -570,6 +596,13 @@ impl App {
     /// Change settings that follow you (PATCH /me {settings}, like the website's useSettings):
     /// shown right away, saved in the background.
     pub fn set_setting(&mut self, patch: Value) {
+        // picking a theme, accent, text size or background means you want to see it here, so this
+        // computer stops forcing its own look (This computer -> Look)
+        const LOOK: [&str; 6] = ["theme", "theme_vars", "accent", "theme_css", "background", "font_scale"];
+        if self.prefs.appearance != "account" && patch.as_object().is_some_and(|p| p.keys().any(|k| LOOK.contains(&k.as_str()))) {
+            self.prefs.appearance = "account".into();
+            self.prefs.save();
+        }
         let Some(me) = &mut self.me else { return };
         if let (Ok(mut cur), Some(p)) = (serde_json::to_value(&me.settings), patch.as_object()) {
             for (k, v) in p {
@@ -621,7 +654,9 @@ impl App {
     pub fn refresh_theme(&mut self, ctx: &egui::Context) {
         let system_light = matches!(ctx.system_theme(), Some(egui::Theme::Light));
         let s = self.me.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
-        let (name, accent, vars) = match self.prefs.appearance.as_str() {
+        // a theme you're trying on always shows, whatever this computer's look is
+        let look = if self.theme_try.is_some() { "account" } else { self.prefs.appearance.as_str() };
+        let (name, accent, vars) = match look {
             "glass" => ("dark".to_string(), None, None),
             "light" => ("light".to_string(), None, None),
             "dark" => ("midnight".to_string(), None, None),
@@ -988,6 +1023,10 @@ impl App {
             chat.loading_older = true;
             chat.messages.first().map(|m| m.id)
         } else {
+            if chat.loading {
+                chat.load_again = true;
+                return;
+            }
             chat.loading = true;
             None
         };
@@ -996,7 +1035,7 @@ impl App {
             return;
         }
         let t = t.clone();
-        self.spawn(move |api| match api.messages(&t, before) {
+        self.spawn_chat(move |api| match api.messages(&t, before) {
             Ok(page) => Some(Msg::Page { key, page, older, before }),
             Err(e) if e.status == 401 => Some(Msg::Expired),
             Err(_) => Some(Msg::PageFailed { key, older }),
@@ -1093,7 +1132,19 @@ impl App {
             .sum();
         dms + self.friends.incoming.len() as u32
             + self.groups.iter().filter(|g| !self.is_muted(&g.id)).map(|g| g.unread).sum::<u32>()
-            + self.servers.iter().filter(|s| !self.is_muted(&s.id)).map(|s| s.unread).sum::<u32>()
+            + self.servers.iter().map(|s| self.server_unread(s)).sum::<u32>()
+    }
+
+    /// A server's unread count without its muted channels (like the website). The server list's
+    /// own count includes every channel, so once the server's channels are loaded they decide.
+    pub fn server_unread(&self, s: &ServerItem) -> u32 {
+        if self.is_muted(&s.id) {
+            return 0;
+        }
+        match self.details.get(&s.id) {
+            Some(d) => d.channels.iter().filter(|c| !self.is_muted(&c.id)).map(|c| c.unread.unwrap_or(0)).sum(),
+            None => s.unread,
+        }
     }
 
     /// A chat, channel or server you muted (your account's "muted" setting).
@@ -1134,7 +1185,7 @@ impl App {
                 let c = c.clone();
                 self.spawn(move |api| {
                     let r = api.run_command(&c, &cmd.bot, &cmd.name, &args);
-                    Some(Msg::Sent { key, result: r.map(|_| Message::default()) })
+                    Some(Msg::Sent { key, local: 0, result: r.map(|_| Message::default()) })
                 });
                 return;
             }
@@ -1153,10 +1204,30 @@ impl App {
             }
             None => (s.preview_links != Some(false), s.preview_files != Some(false)),
         };
-        chat.sending = true;
+        let me_uuid = self.me.as_ref().map(|m| m.uuid.clone()).unwrap_or_default();
+        let chat = self.chats.get_mut(&key).unwrap();
+        // it shows straight away (dimmed until the server has it); the box is free for the next one
         let reply = chat.reply_to;
-        let files = chat.files.clone();
-        self.spawn(move |api| {
+        let files = std::mem::take(&mut chat.files);
+        let local = -(chat.outbox.len() as i64 + 1) - (self.started.elapsed().as_millis() as i64 % 1_000_000) * 100;
+        let shown = Message {
+            id: local,
+            sender: Some(me_uuid.clone()),
+            body: body.clone(),
+            created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            reply_to: reply,
+            ..Default::default()
+        };
+        chat.outbox.push(shown.clone());
+        chat.outbox_files.push((local, files.clone()));
+        chat.messages.push(shown);
+        chat.mark_arrived([local], self.ctx.input(|i| i.time));
+        chat.smooth_bottom = true;
+        chat.draft.clear();
+        chat.reply_to = None;
+        chat.last_typing = None;
+        let tx = self.send_jobs.clone();
+        let _ = tx.send(Box::new(move |api: &Api| {
             let mut atts = vec![];
             for f in files {
                 match api.upload(&f.name, &f.mime, (*f.data).clone(), f.dims) {
@@ -1166,11 +1237,11 @@ impl App {
                         }
                         atts.push(a)
                     }
-                    Err(e) => return Some(Msg::Sent { key, result: Err(e) }),
+                    Err(e) => return Some(Msg::Sent { key, local, result: Err(e) }),
                 }
             }
-            Some(Msg::Sent { key, result: api.send(&t, &body, reply, &atts, !links) })
-        });
+            Some(Msg::Sent { key, local, result: api.send(&t, &body, reply, &atts, !links) })
+        }));
     }
 
     pub fn react(&mut self, t: &Target, id: i64, emoji: &str) {
@@ -1229,7 +1300,7 @@ impl App {
     /// Your last message here (the up arrow in an empty message box edits it).
     pub fn last_own(&self, key: &str) -> Option<i64> {
         let me = self.me.as_ref()?.uuid.as_str();
-        self.chats.get(key)?.messages.iter().rev().find(|m| m.sender.as_deref() == Some(me) && m.kind.as_deref() != Some("system")).map(|m| m.id)
+        self.chats.get(key)?.messages.iter().rev().find(|m| m.id > 0 && m.sender.as_deref() == Some(me) && m.kind.as_deref() != Some("system")).map(|m| m.id)
     }
 
     pub fn toggle_pin(&mut self, t: &Target, id: i64) {
@@ -1699,7 +1770,15 @@ impl App {
                     }
                 }
             }
-            Msg::Servers(s) => self.servers = s,
+            Msg::Servers(s) => {
+                let muting = self.me.as_ref().is_some_and(|m| m.settings.muted.as_ref().is_some_and(|x| !x.is_empty()));
+                if muting {
+                    for srv in s.iter().filter(|x| x.unread > 0 && !self.details.contains_key(&x.id)) {
+                        self.refresh_server(&srv.id);
+                    }
+                }
+                self.servers = s;
+            }
             Msg::Server(d) => {
                 let id = d.server.id.clone();
                 let ps: Vec<Person> = d.members.iter().map(|p| Person { nickname: None, ..p.clone() }).collect();
@@ -1777,37 +1856,81 @@ impl App {
                         let known: HashSet<i64> = chat.messages.iter().map(|m| m.id).collect();
                         let fresh: Vec<i64> = newest.iter().map(|m| m.id).filter(|id| !known.contains(id)).collect();
                         chat.mark_arrived(fresh, self.ctx.input(|i| i.time));
-                        chat.messages.retain(|m| (m.created_at.clone(), m.id) < cut);
+                        chat.messages.retain(|m| m.id > 0 && (m.created_at.clone(), m.id) < cut);
                         chat.messages.extend(newest);
                     } else {
                         chat.messages.clear();
                     }
+                    if std::mem::take(&mut chat.load_again) {
+                        let t = chat.target.clone();
+                        self.load_chat(&t, false);
+                        let Some(chat) = self.chats.get_mut(&key) else { return };
+                        let still: Vec<Message> = chat.outbox.iter().filter(|o| !chat.messages.iter().any(|m| m.id == o.id)).cloned().collect();
+                        chat.messages.extend(still);
+                        chat.loaded = true;
+                        return;
+                    }
+                    // your messages still sending stay at the end
+                    let still: Vec<Message> = chat.outbox.iter().filter(|o| !chat.messages.iter().any(|m| m.id == o.id)).cloned().collect();
+                    chat.messages.extend(still);
                     chat.loaded = true;
                 }
             }
             Msg::PageFailed { key, older } => {
                 if let Some(chat) = self.chats.get_mut(&key) {
-                    if older { chat.loading_older = false } else { chat.loading = false }
+                    if older { chat.loading_older = false } else { chat.loading = false; chat.load_again = false }
                 }
                 self.toast("Couldn't load messages - check your connection");
             }
-            Msg::Sent { key, result } => {
+            Msg::Sent { key, local, result } => {
                 let Some(chat) = self.chats.get_mut(&key) else { return };
-                chat.sending = false;
+                if local == 0 {
+                    chat.sending = false;
+                }
+                let mine = chat.outbox.iter().position(|m| m.id == local).map(|i| chat.outbox.remove(i));
+                if local != 0 {
+                    chat.messages.retain(|m| m.id != local);
+                }
                 match result {
                     Ok(m) => {
-                        chat.draft.clear();
-                        chat.files.clear();
-                        chat.reply_to = None;
-                        chat.last_typing = None;
+                        if local == 0 {
+                            chat.draft.clear();
+                            chat.files.clear();
+                            chat.reply_to = None;
+                            chat.last_typing = None;
+                        }
                         // (a slash command answers with no message: the bot's reply comes live)
+                        chat.outbox_files.retain(|(id, _)| *id != local);
                         if m.id != 0 && !chat.messages.iter().any(|x| x.id == m.id) {
-                            chat.mark_arrived([m.id], self.ctx.input(|i| i.time));
-                            chat.messages.push(m);
+                            if local == 0 {
+                                chat.mark_arrived([m.id], self.ctx.input(|i| i.time));
+                            }
+                            // in its place among the others (newer ones may have come in meanwhile)
+                            let at = chat.messages.iter().position(|x| x.id > 0 && x.id > m.id).unwrap_or(chat.messages.len());
+                            chat.messages.insert(at, m);
+                            // what's still sending stays last
+                            let still: Vec<Message> = chat.outbox.clone();
+                            chat.messages.retain(|x| x.id >= 0);
+                            chat.messages.extend(still);
                         }
                         chat.smooth_bottom = true;
                     }
-                    Err(e) => self.api_err(e),
+                    Err(e) => {
+                        // not sent: the text (and files) go back in the box
+                        if let Some(m) = mine {
+                            if chat.draft.trim().is_empty() {
+                                chat.draft = m.body;
+                                chat.reply_to = m.reply_to;
+                            }
+                        }
+                        if let Some(i) = chat.outbox_files.iter().position(|(id, _)| *id == local) {
+                            let (_, f) = chat.outbox_files.remove(i);
+                            if chat.files.is_empty() {
+                                chat.files = f;
+                            }
+                        }
+                        self.api_err(e)
+                    }
                 }
             }
             Msg::Picked { key, files } => {
@@ -2026,7 +2149,8 @@ impl App {
                 let t = Target::Channel(cid.clone());
                 self.clear_typing(&t.key(), e.str("name"));
                 if self.open.as_ref() == Some(&t) {
-                    self.soon("open");
+                    // the open chat loads at once (the lists can wait a moment)
+                    self.load_chat(&t, false);
                     if self.is_open_and_seen(&t) && !e.bool("edited") && !e.bool("deleted") && !e.bool("reacted") {
                         self.mark_read(&t);
                     }

@@ -217,6 +217,7 @@ impl App {
             Page::Appeals(_) => self.appeals_page(ui, rect, &t),
             Page::PolyPlus => self.poly_page(ui, rect, &t),
             Page::Broadcast => self.broadcast_page(ui, rect, &t),
+            Page::Call => self.call_page(ui, rect, &t),
         }
         self.pick_server_window(ui.ctx(), &t);
         self.theme_editor(ui.ctx(), &t);
