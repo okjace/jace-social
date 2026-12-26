@@ -164,9 +164,15 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
   };
 
   const video = document.createElement("video");
-  video.muted = true; video.playsInline = true; video.srcObject = cam;
+  video.muted = true; video.playsInline = true; video.autoplay = true; video.srcObject = cam;
+  // on the page (invisible): some browsers stop decoding a video that isn't on the page
+  Object.assign(video.style, { position: "fixed", left: "0", top: "0", width: "2px", height: "2px", opacity: "0", pointerEvents: "none" });
+  document.body.appendChild(video);
   await video.play().catch(() => {});
-  if (!video.videoWidth) await new Promise((ok) => video.addEventListener("loadedmetadata", ok, { once: true }));
+  if (!video.videoWidth) await Promise.race([
+    new Promise((ok) => video.addEventListener("loadedmetadata", ok, { once: true })),
+    new Promise((ok) => setTimeout(ok, 3000)),
+  ]);
   const W = video.videoWidth || 640, H = video.videoHeight || 360;
 
   const out = document.createElement("canvas"); out.width = W; out.height = H;
@@ -188,8 +194,12 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
 
   let running = true;
   let lastTs = 0;
+  let frames = 0;
+  let pending = false;
   const draw = () => {
     if (!running) return;
+    pending = false;
+    frames++;
     if (video.readyState >= 2) {
       if (mode === "none" || !seg) { g.drawImage(video, 0, 0, W, H); }   // no background (or still loading)
       else {
@@ -228,12 +238,30 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
     }
     schedule();
   };
+  // the next frame: when the camera has one, or after 1/24 s anyway (some browsers never call back)
   const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
-  const schedule = () => { if (!running) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw); else setTimeout(draw, 1000 / 24); };
+  const schedule = () => {
+    if (!running || pending) return;
+    pending = true;
+    let fired = false;
+    const once = () => { if (fired) return; fired = true; draw(); };
+    v.requestVideoFrameCallback?.(once);
+    setTimeout(once, 1000 / 24);
+  };
   schedule();
 
-  const stream = out.captureStream(24);
+  let stream: MediaStream;
+  try { stream = out.captureStream(24); } catch (e) { console.warn("camera background: no canvas video", e); running = false; video.remove(); return cam; }
   const track = stream.getVideoTracks()[0];
+  // make sure frames really come through; if not, send the plain camera instead
+  const t0 = Date.now();
+  while (frames < 3 && Date.now() - t0 < 2500) await new Promise((ok) => setTimeout(ok, 100));
+  if (frames < 3 || !track) {
+    console.warn("camera background: no frames, using the plain camera");
+    running = false; sessions.delete(session); track?.stop(); video.srcObject = null; video.remove();
+    if (mode !== "none") report(new Error("no frames"));
+    return cam;
+  }
   const stopOut = track.stop.bind(track);
   let done = false;
   const end = (fromCamera: boolean) => {
@@ -241,7 +269,7 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
     done = true; running = false;
     sessions.delete(session);
     raw.stop(); stopOut();
-    video.srcObject = null;
+    video.srcObject = null; video.remove();
     if (fromCamera) track.dispatchEvent(new Event("ended"));
   };
   track.stop = () => end(false);
