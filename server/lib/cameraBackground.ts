@@ -1,0 +1,194 @@
+"use client";
+// Camera backgrounds: blur what's behind you, or put a picture there. Google's MediaPipe selfie
+// segmenter finds you in each frame (in the browser - nothing leaves your device but the finished
+// video); the frame is redrawn on a canvas with the background swapped, and that canvas is what the
+// call sends. Loaded only when a background is on. Picked in Settings -> Voice & video or in a call,
+// saved on this device; changing it while the camera is on (with a background already on) is live.
+
+export type CameraBackground = "none" | "blur" | `preset:${string}` | "custom";
+
+export const BACKGROUND_PRESETS: { id: string; label: string; stops: string[]; stars?: boolean }[] = [
+  { id: "aurora", label: "Aurora", stops: ["#0b1d2a", "#1f6f5c", "#6b3fa0"] },
+  { id: "sunset", label: "Sunset", stops: ["#2a1b3d", "#d1495b", "#f6ae2d"] },
+  { id: "ocean", label: "Ocean", stops: ["#03256c", "#1768ac", "#06bee1"] },
+  { id: "forest", label: "Forest", stops: ["#0f2417", "#2d6a4f", "#95d5b2"] },
+  { id: "space", label: "Space", stops: ["#020111", "#191654", "#43135a"], stars: true },
+  { id: "studio", label: "Studio", stops: ["#1b1b1f", "#3a3a44", "#1b1b1f"] },
+  { id: "candy", label: "Candy", stops: ["#ff9a9e", "#fad0c4", "#a18cd1"] },
+];
+
+const KEY = "jace_social_cam_bg", IMG_KEY = "jace_social_cam_bg_img";
+const read = (k: string) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+
+export function cameraBackground(): CameraBackground {
+  const v = read(KEY);
+  if (v === "blur" || v === "custom" || (v.startsWith("preset:") && BACKGROUND_PRESETS.some((p) => `preset:${p.id}` === v))) return v as CameraBackground;
+  return "none";
+}
+export const customBackground = () => read(IMG_KEY);
+
+const listeners = new Set<(b: CameraBackground) => void>();
+export function onCameraBackground(fn: (b: CameraBackground) => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+
+export function setCameraBackground(b: CameraBackground) {
+  try { if (b === "none") localStorage.removeItem(KEY); else localStorage.setItem(KEY, b); } catch { /* */ }
+  for (const s of sessions) s.use(b);
+  for (const fn of listeners) fn(b);
+}
+
+/** Your own picture as the background: shrunk to 1280x720 at most (it's kept on this device). */
+export async function setCustomBackground(file: File) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / bmp.width, 720 / bmp.height);
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  const url = c.toDataURL("image/jpeg", 0.85);
+  try { localStorage.setItem(IMG_KEY, url); } catch { throw new Error("That picture is too big to keep - try a smaller one"); }
+  setCameraBackground("custom");
+}
+
+/** A background picture to draw behind you (presets are drawn here, so they cost nothing to download). */
+function backgroundImage(b: CameraBackground, w: number, h: number): Promise<CanvasImageSource | null> {
+  if (b === "custom") {
+    const url = customBackground();
+    if (!url) return Promise.resolve(null);
+    return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
+  }
+  const p = BACKGROUND_PRESETS.find((x) => `preset:${x.id}` === b);
+  if (!p) return Promise.resolve(null);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d")!;
+  const grad = g.createLinearGradient(0, 0, w, h);
+  p.stops.forEach((s, i) => grad.addColorStop(i / (p.stops.length - 1), s));
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  // soft glows, like the app's look
+  for (const [x, y, r, col] of [[0.2, 0.25, 0.5, p.stops[1]], [0.85, 0.8, 0.45, p.stops[2]]] as const) {
+    const rg = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, r * w);
+    rg.addColorStop(0, col + "99"); rg.addColorStop(1, col + "00");
+    g.fillStyle = rg; g.fillRect(0, 0, w, h);
+  }
+  if (p.stars) {
+    g.fillStyle = "#fff";
+    for (let i = 0; i < 140; i++) { g.globalAlpha = Math.random() * 0.8 + 0.2; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+    g.globalAlpha = 1;
+  }
+  return Promise.resolve(c);
+}
+
+// --- the segmenter (one for the page, made the first time it's needed)
+const MP_VERSION = "1.5.0";
+type Segmenter = import("@mediapipe/tasks-vision").ImageSegmenter;
+let segmenter: Promise<Segmenter> | null = null;
+function getSegmenter(): Promise<Segmenter> {
+  if (!segmenter) {
+    segmenter = (async () => {
+      const { FilesetResolver, ImageSegmenter } = await import("@mediapipe/tasks-vision");
+      const files = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`);
+      const make = (delegate: "GPU" | "CPU") => ImageSegmenter.createFromOptions(files, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
+          delegate,
+        },
+        runningMode: "VIDEO", outputConfidenceMasks: true, outputCategoryMask: false,
+      });
+      try { return await make("GPU"); } catch { return make("CPU"); }
+    })();
+    segmenter.catch(() => { segmenter = null; });       // try again next time
+  }
+  return segmenter;
+}
+
+type Session = { use: (b: CameraBackground) => void };
+const sessions = new Set<Session>();
+
+/** The camera with your background -> a stream to send (the camera itself when there's none). */
+export async function withBackground(cam: MediaStream): Promise<MediaStream> {
+  const raw = cam.getVideoTracks()[0];
+  if (!raw || cameraBackground() === "none" || typeof document === "undefined") return cam;
+  let seg: Segmenter;
+  try { seg = await getSegmenter(); } catch (e) { console.warn("camera background unavailable", e); return cam; }
+
+  const video = document.createElement("video");
+  video.muted = true; video.playsInline = true; video.srcObject = cam;
+  await video.play().catch(() => {});
+  if (!video.videoWidth) await new Promise((ok) => video.addEventListener("loadedmetadata", ok, { once: true }));
+  const W = video.videoWidth || 640, H = video.videoHeight || 360;
+
+  const out = document.createElement("canvas"); out.width = W; out.height = H;
+  const g = out.getContext("2d")!;
+  const mask = document.createElement("canvas");
+  const mg = mask.getContext("2d")!;
+  const small = document.createElement("canvas"); small.width = 48; small.height = Math.max(1, Math.round(48 * H / W));
+  const sg = small.getContext("2d")!;
+  let maskData: ImageData | null = null;
+
+  let mode = cameraBackground();
+  let bg: CanvasImageSource | null = null;
+  const loadBg = async () => { bg = mode === "blur" || mode === "none" ? null : await backgroundImage(mode, W, H); };
+  await loadBg();
+  const session: Session = { use: (b) => { mode = b; void loadBg(); } };
+  sessions.add(session);
+
+  let running = true;
+  let lastTs = 0;
+  const draw = () => {
+    if (!running) return;
+    if (video.readyState >= 2) {
+      if (mode === "none") { g.drawImage(video, 0, 0, W, H); }
+      else {
+        let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
+        try {
+          seg.segmentForVideo(video, ts, (res) => {
+            const m = res.confidenceMasks?.[0];
+            if (!m) return;
+            if (mask.width !== m.width || mask.height !== m.height || !maskData) {
+              mask.width = m.width; mask.height = m.height; maskData = mg.createImageData(m.width, m.height);
+            }
+            const f = m.getAsFloat32Array(), d = maskData.data;
+            for (let i = 0; i < f.length; i++) { const a = f[i]; d[i * 4 + 3] = a < 0.15 ? 0 : a > 0.85 ? 255 : (a * 255) | 0; }
+            mg.putImageData(maskData, 0, 0);
+          });
+        } catch { /* a skipped frame */ }
+        g.save();
+        g.clearRect(0, 0, W, H);
+        g.imageSmoothingEnabled = true;
+        g.drawImage(mask, 0, 0, W, H);                         // you, as a soft-edged shape
+        g.globalCompositeOperation = "source-in";
+        g.drawImage(video, 0, 0, W, H);                        // ... filled with the camera
+        g.globalCompositeOperation = "destination-over";       // and behind you:
+        if (mode === "blur" || !bg) {
+          sg.drawImage(video, 0, 0, small.width, small.height);  // a tiny copy, stretched back up = a cheap blur
+          g.drawImage(small, 0, 0, W, H);
+        } else {
+          const iw = (bg as HTMLImageElement).width, ih = (bg as HTMLImageElement).height;
+          const s = Math.max(W / iw, H / ih);                   // cover the frame
+          g.drawImage(bg, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+        }
+        g.restore();
+      }
+    }
+    schedule();
+  };
+  const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+  const schedule = () => { if (!running) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw); else setTimeout(draw, 1000 / 24); };
+  schedule();
+
+  const stream = out.captureStream(24);
+  const track = stream.getVideoTracks()[0];
+  const stopOut = track.stop.bind(track);
+  let done = false;
+  const end = (fromCamera: boolean) => {
+    if (done) return;
+    done = true; running = false;
+    sessions.delete(session);
+    raw.stop(); stopOut();
+    video.srcObject = null;
+    if (fromCamera) track.dispatchEvent(new Event("ended"));
+  };
+  track.stop = () => end(false);
+  raw.addEventListener("ended", () => end(true));
+  return new MediaStream([track]);
+}

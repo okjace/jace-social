@@ -35,6 +35,7 @@ export type Profile = {
   is_bot?: boolean; bot_owner?: string | null; bot_public?: boolean; bot_commands?: unknown[]; bot_program?: unknown; bot_code?: string | null;
   bot_enabled?: boolean; banner_url?: string | null; cape_url?: string | null; settings?: Record<string, unknown>; onboarded_at?: string | null;
   handle?: string | null; handle_changed_at?: string | null;
+  guest?: boolean;                                   // a call link guest (lib/callLinks.ts): only that call
   banned_at?: string | null; ban_reason?: string | null; jace_welcome?: string | null;
   // lib/moderation.ts (supabase/018_moderation.sql): bans and mutes that can end, and where they came from
   ban_until?: string | null; ban_from?: string | null;
@@ -111,9 +112,29 @@ export async function me(req: Request): Promise<Profile> {
     .eq("token_hash", sha256(t)).maybeSingle();
   if (!data || new Date(data.expires_at) < new Date()) throw new ApiError(401, "Session expired - sign in again");
   const p = data.profiles as unknown as Profile;
+  if (p.guest && !guestAllowed(req)) throw new ApiError(403, "Guests can only use the call they joined - make an account to do more");
   if (await stillBanned(p)) throw new ApiError(403, bannedMessage(p));     // (lib/moderation.ts)
   if (p.banned_at) p.banned_at = null;                                      // (ran out just now)
   return p;
+}
+
+/** What a call link guest may use: the call itself (its voice room, connection signals, people in it). */
+function guestAllowed(req: Request) {
+  const path = new URL(req.url).pathname.replace(/^\/api\/v1/, "");
+  const m = req.method;
+  return (m === "GET" && /^\/(me|calls\/ice|users\/[0-9a-f]{32}|version)$/.test(path))
+    || /^\/voice\/signal$/.test(path)
+    || /^\/channels\/[0-9a-f-]{36}\/voice$/.test(path)
+    || /^\/call-links\/[a-z0-9]{8,16}(\/join)?$/.test(path);
+}
+
+/** A call link guest's sign-in: 12 hours. */
+export async function createGuestSession(uuid: string) {
+  const t = token();
+  const expires = new Date(Date.now() + 12 * 3600_000).toISOString();
+  const { error } = await db().from("sessions").insert({ token_hash: sha256(t), uuid, expires_at: expires });
+  if (error) throw error;
+  return { token: t, expires_at: expires };
 }
 
 export async function createSession(uuid: string) {

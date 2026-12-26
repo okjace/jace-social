@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { chooseDevice, chosenCamera, chosenMic, deviceProblem, getCamera, getMic } from "@/lib/media";
 import { StreamVideo } from "./StreamVideo";
+import { BackgroundPicker, VoiceEffectPicker } from "./CallEffects";
 
 type Dev = { deviceId: string; label: string };
 
@@ -17,6 +18,9 @@ export function VoiceSettings() {
   const [preview, setPreview] = useState<MediaStream | null>(null);
   const [error, setError] = useState("");
   const stop = useRef<() => void>(() => {});
+  const [hear, setHear] = useState(false);
+  const hearGain = useRef<GainNode | null>(null);
+  useEffect(() => { if (hearGain.current) hearGain.current.gain.value = hear ? 1 : 0; }, [hear]);
 
   async function list() {
     try {
@@ -41,7 +45,12 @@ export function VoiceSettings() {
       const ctx = new AudioContext();
       const an = ctx.createAnalyser();
       an.fftSize = 512;
-      ctx.createMediaStreamSource(s).connect(an);
+      const src = ctx.createMediaStreamSource(s);
+      src.connect(an);
+      const back = ctx.createGain();                 // "Hear myself": your (changed) voice in your headphones
+      back.gain.value = hear ? 1 : 0;
+      src.connect(back).connect(ctx.destination);
+      hearGain.current = back;
       const buf = new Uint8Array(256);
       const timer = setInterval(() => {
         an.getByteTimeDomainData(buf);
@@ -49,7 +58,7 @@ export function VoiceSettings() {
         for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
         setLevel(Math.min(1, peak / 64));
       }, 80);
-      stop.current = () => { clearInterval(timer); s.getTracks().forEach((t) => t.stop()); void ctx.close(); setLevel(0); setTesting(false); };
+      stop.current = () => { hearGain.current = null; clearInterval(timer); s.getTracks().forEach((t) => t.stop()); void ctx.close(); setLevel(0); setTesting(false); };
       setTesting(true);
     } catch (e) { setError(deviceProblem(e, "microphone")); }
   }
@@ -74,6 +83,8 @@ export function VoiceSettings() {
       <button className="btn small" onClick={() => void testMic()}>{testing ? "Stop test" : "🎙️ Test my mic"}</button>
       <div className="mic-meter" aria-label="Microphone level"><div style={{ width: `${Math.round(level * 100)}%` }} /></div>
     </div>
+    <label className="check" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <input type="checkbox" checked={hear} onChange={(e) => setHear(e.target.checked)} /> Hear myself while testing (use headphones)</label>
     {testing && <p className="muted small" style={{ margin: 0 }}>Talk: the bar should move. If it doesn&apos;t, pick another microphone.</p>}
     <label>Camera
       <select value={cam} onChange={(e) => { setCam(e.target.value); chooseDevice("camera", e.target.value); if (preview) { preview.getTracks().forEach((t) => t.stop()); setPreview(null); } }}>
@@ -84,6 +95,14 @@ export function VoiceSettings() {
     <button className="btn small" style={{ justifySelf: "start" }} onClick={() => void previewCam()}>{preview ? "Stop preview" : "📷 Preview my camera"}</button>
     {preview && <div className="cam-preview"><StreamVideo stream={preview} mirror /></div>}
     {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
-    <p className="muted small" style={{ margin: 0 }}>Changes apply to the next call or voice channel you join.</p>
+    <p className="muted small" style={{ margin: 0 }}>Microphone and camera changes apply to the next call or voice channel you join.</p>
+    <h2 style={{ marginTop: 8 }}>🎭 Voice changer</h2>
+    <p className="muted small" style={{ margin: 0 }}>Everyone in the call hears it. Switch any time, even mid-call (the 🎭 button in a call).
+      Try it with &quot;Test my mic&quot; and &quot;Hear myself&quot; above.</p>
+    <VoiceEffectPicker />
+    <h2 style={{ marginTop: 8 }}>🖼️ Camera background</h2>
+    <p className="muted small" style={{ margin: 0 }}>Blur what&apos;s behind you or put a picture there. It&apos;s done on this device; your own picture stays here too.
+      Preview your camera above to see it.</p>
+    <BackgroundPicker onError={setError} />
   </>;
 }

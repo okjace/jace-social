@@ -4,7 +4,12 @@ import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
 
 const TOKEN = "jace_social_token";
 
+// a call link guest's sign-in (components/CallLink.tsx): used instead of the saved one, on that page only
+let override: string | null = null;
+export function setGuestToken(t: string | null) { override = t; }
+
 export function getToken(): string | null {
+  if (override) return override;
   try { return localStorage.getItem(TOKEN); } catch { return null; }
 }
 export function setToken(t: string | null) {

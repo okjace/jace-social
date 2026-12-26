@@ -37,6 +37,7 @@ import { AddServerModal, NewGroupModal, ProfileModal, SettingsModal, StatusEdito
 import { ServerOnboarding } from "./Onboarding";
 import { TourAfterSignIn, TourBeforeSignIn, tourAfterSignIn } from "./Tour";
 import { inviteLink, ServerSettings } from "./ServerSettings";
+import { CallLinksModal } from "./CallLinks";
 import { ActivityCard, Avatar, PersonRow } from "./ui";
 import { useVoice, VoiceBar, VoiceRoom, VoiceUsers } from "./Voice";
 import { PolyPlus, type PolyState } from "./PolyPlus";
@@ -55,7 +56,7 @@ type View =
   | { kind: "polyplus" };
 type ModalState =
   | { kind: "settings"; tab?: SettingsTab } | { kind: "group" } | { kind: "server" } | { kind: "serverSettings"; tab?: "invites" }
-  | { kind: "channel"; channel: Channel } | { kind: "status" } | { kind: "serverWelcome" }
+  | { kind: "channel"; channel: Channel } | { kind: "status" } | { kind: "serverWelcome" } | { kind: "callLinks" }
   | { kind: "newChannel"; parent?: string | null } | { kind: "report"; target: ReportTarget } | null;
 
 export default function SocialApp({ inviteCode }: { inviteCode?: string }) {
@@ -635,6 +636,9 @@ function Main({ me, setMe, signOut, inviteCode }: {
             <button className={`side-item${view.kind === "lookup" ? " active" : ""}`} onClick={() => go({ kind: "lookup" })}>
               <span style={{ width: 32, textAlign: "center" }}>🔎</span><span className="name">Find people</span>
             </button>
+            {!me.is_bot && <button className="side-item" onClick={() => setModal({ kind: "callLinks" })}>
+              <span style={{ width: 32, textAlign: "center" }}>📹</span><span className="name">Call links</span>
+            </button>}
             {!me.is_bot && (poly?.available || poly?.linked) && (
               <button className={`side-item${view.kind === "polyplus" ? " active" : ""}${polyUnread ? " unread" : ""}`} onClick={() => go({ kind: "polyplus" })}>
                 <span style={{ width: 32, textAlign: "center", fontWeight: 900, color: "var(--green)" }}>P+</span>
@@ -824,6 +828,7 @@ function Main({ me, setMe, signOut, inviteCode }: {
         onMessage={(p) => { setExtraPeople((x) => ({ ...x, [p.uuid]: p })); go({ kind: "dm", uuid: p.uuid }); }} onChanged={() => { void loadFriends(); if (detail) void loadDetail(detail.server.id); }} />}
       {modal?.kind === "settings" && <SettingsModal me={me} initialTab={modal.tab} onClose={() => setModal(null)} onSaved={setMe} onSignOut={signOut} onError={err}
         onWelcome={() => { setModal(null); setTour(true); }} />}
+      {modal?.kind === "callLinks" && <CallLinksModal onClose={() => setModal(null)} onError={err} />}
       {modal?.kind === "status" && <StatusModal me={me} onClose={() => setModal(null)} onSaved={setMe} onError={err} />}
       {tour && <TourAfterSignIn me={me} onDone={() => setTour(false)} onSaved={setMe} onError={err}
         onOpenServer={(id) => { setTour(false); void loadServers(); void openServer(id); }}

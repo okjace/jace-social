@@ -1196,3 +1196,27 @@ html[data-lite="1"] .onboard-full.official .tour-glow { display: none; }
 /* your own profile card: status buttons */
 .quick-status-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .quick-status-row .btn { display: inline-flex; align-items: center; }
+
+/* voice changer + camera background pickers (components/CallEffects.tsx) */
+.fx-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; transition: transform .12s, border-color .12s; }
+.fx-chip:hover { transform: translateY(-1px); border-color: var(--accent); }
+.fx-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.fx-emoji { font-size: 16px; }
+.bg-swatch { width: 84px; height: 52px; border-radius: 10px; border: 2px solid transparent; background: var(--panel); color: #fff; cursor: pointer;
+  display: flex; align-items: flex-end; justify-content: center; padding: 4px; font: inherit; font-size: 11px; font-weight: 700;
+  text-shadow: 0 1px 3px rgba(0,0,0,.8); outline: 1px solid var(--line); }
+.bg-swatch.on { border-color: var(--accent); }
+.bg-swatch.blur { background: linear-gradient(135deg, #556 0%, #889 50%, #667 100%); filter: saturate(.8); }
+.bg-swatch.add { color: var(--muted); text-shadow: none; align-items: center; border: 2px dashed var(--line); outline: 0; }
+.fx-wrap { position: relative; display: inline-block; }
+.fx-panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 40; width: min(380px, 92vw); display: grid; gap: 8px; padding: 12px;
+  border-radius: 14px; background: color-mix(in srgb, var(--bg) 92%, transparent); border: 1px solid var(--line);
+  box-shadow: 0 12px 40px rgba(0,0,0,.45); backdrop-filter: blur(var(--blur-px, 14px)); }
+
+/* call link page (components/CallLink.tsx) */
+.call-link-room { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.call-link-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.call-link-room .voice-room { flex: 1; }
+.invite-card input { width: 100%; }

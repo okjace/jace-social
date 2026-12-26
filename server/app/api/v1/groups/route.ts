@@ -11,7 +11,7 @@ export const GET = handler(async (req) => {
   const ids = (mine ?? []).map((m) => m.channel_id);
   if (!ids.length) return { groups: [] };
   const [{ data: chans }, { data: members }] = await Promise.all([
-    db().from("channels").select("*").in("id", ids).is("server_id", null),
+    db().from("channels").select("*").in("id", ids).is("server_id", null).is("call_code", null),   // (call links aren't group chats)
     db().from("channel_members").select("channel_id, uuid").in("channel_id", ids),
   ]);
   const people = await profilesById([...new Set((members ?? []).map((m) => m.uuid))]);

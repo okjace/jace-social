@@ -42,6 +42,9 @@ export function readStreams(sdp: string): { sdp: string; kinds: StreamKinds; mov
   return { sdp: lines.join("\r\n"), kinds, moving, noYield };
 }
 
+import { withVoiceEffect } from "./voiceChanger";
+import { withBackground } from "./cameraBackground";
+
 // --- your microphone and camera (Settings -> Voice & video picks which; saved on this device)
 const MIC_KEY = "jace_social_mic", CAM_KEY = "jace_social_camera";
 const read = (k: string) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
@@ -62,9 +65,10 @@ async function withDevice(kind: "audio" | "video", deviceId: string, base: Media
 }
 
 /** Your microphone (the chosen one), cleaned up for talking. */
-export function getMic(): Promise<MediaStream> {
-  if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(Object.assign(new Error("no mediaDevices"), { name: "NotSupportedError" }));
-  return withDevice("audio", chosenMic(), { echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+export async function getMic(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("no mediaDevices"), { name: "NotSupportedError" });
+  const mic = await withDevice("audio", chosenMic(), { echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+  return withVoiceEffect(mic);          // your voice changer (lib/voiceChanger.ts), live-switchable
 }
 
 /**
@@ -145,8 +149,9 @@ export function reattachAudio(el: HTMLAudioElement) {
 }
 
 /** Your camera, at a size that's fine for several people at once. */
-export function getCamera(): Promise<MediaStream> {
-  return withDevice("video", chosenCamera(), { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } });
+export async function getCamera(): Promise<MediaStream> {
+  const cam = await withDevice("video", chosenCamera(), { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } });
+  return withBackground(cam);           // blur or a picture behind you (lib/cameraBackground.ts)
 }
 
 /** Share a screen: up to 1080p at 30 frames a second. */

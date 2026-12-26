@@ -2,6 +2,7 @@
 // Voice room UI: the connected bar in the sidebar, the room view with everyone's tiles and
 // screen shares, and the list of who's in a voice channel.
 import { StreamVideo } from "./StreamVideo";
+import { CallEffectsButton } from "./CallEffects";
 import { toggleFullscreen } from "@/lib/fullscreen";
 import { useEffect, useRef, useState } from "react";
 import type { Person } from "@/lib/client";
@@ -123,6 +124,7 @@ export function VoiceRoom({ voice, state, channelId, channelName, people, me, ca
           {state.camera ? "Turn off camera" : "Turn on camera"}</button>}
         {"getDisplayMedia" in (navigator.mediaDevices ?? {}) && state.canVideo && <button className={`btn${state.sharing ? " primary" : ""}`} onClick={() => void voice.toggleScreen()}>
           {state.sharing ? "Stop sharing" : "Share screen"}</button>}
+        <CallEffectsButton camera={state.camera} />
         <button className="btn danger" onClick={() => void voice.leave()}>Leave</button>
       </div>
     </div>

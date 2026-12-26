@@ -75,6 +75,8 @@ export class Voice {
 
   constructor(private onError: (m: string) => void) {}
 
+  /** The room as it is now. */
+  current(): RoomState { return this.state; }
   subscribe(fn: (s: RoomState) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private set(patch: Partial<RoomState>) { this.state = { ...this.state, ...patch }; for (const fn of this.listeners) fn(this.state); }
 

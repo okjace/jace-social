@@ -1,6 +1,7 @@
 "use client";
 // The floating voice call panel: ringing, calling, and in a call.
 import { StreamVideo } from "./StreamVideo";
+import { CallEffectsButton } from "./CallEffects";
 import { useEffect, useRef, useState } from "react";
 import type { Person } from "@/lib/client";
 import type { CallInfo, Calls } from "@/lib/calls";
@@ -54,6 +55,7 @@ export function CallPanel({ calls, info, people }: { calls: Calls; info: CallInf
           <button className={`btn small${info.camera ? " primary" : ""}`} onClick={() => void calls.toggleCamera()} title={info.camera ? "Turn off camera" : "Turn on camera"}>📷</button>}
         {info.state === "in-call" && typeof navigator !== "undefined" && "getDisplayMedia" in (navigator.mediaDevices ?? {}) &&
           <button className={`btn small${info.sharing ? " primary" : ""}`} onClick={() => void calls.toggleScreen()} title="Share your screen">🖥️</button>}
+        {info.state === "in-call" && <CallEffectsButton camera={!!info.camera} />}
         <button className="btn danger small" onClick={() => calls.hangUp()}>{info.state === "calling" ? "Cancel" : "Hang up"}</button>
       </>}
     </div>
