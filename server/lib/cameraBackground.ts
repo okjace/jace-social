@@ -38,14 +38,29 @@ export function setCameraBackground(b: CameraBackground) {
 
 /** Your own picture as the background: shrunk to 1280x720 at most (it's kept on this device). */
 export async function setCustomBackground(file: File) {
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1280 / bmp.width, 720 / bmp.height);
+  // createImageBitmap, or an <img> for kinds it can't read; then shrunk so it fits on this device
+  let img: ImageBitmap | HTMLImageElement;
+  try { img = await createImageBitmap(file); }
+  catch {
+    const url = URL.createObjectURL(file);
+    try {
+      img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    } catch { throw new Error("That picture couldn't be opened - try a JPG or PNG"); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+  const w = (img as ImageBitmap).width || (img as HTMLImageElement).naturalWidth, h = (img as ImageBitmap).height || (img as HTMLImageElement).naturalHeight;
+  const scale = Math.min(1, 1280 / w, 720 / h);
   const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close();
-  const url = c.toDataURL("image/jpeg", 0.85);
-  try { localStorage.setItem(IMG_KEY, url); } catch { throw new Error("That picture is too big to keep - try a smaller one"); }
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  if ("close" in img) img.close();
+  let url = c.toDataURL("image/jpeg", 0.85);
+  try { localStorage.setItem(IMG_KEY, url); }
+  catch {
+    url = c.toDataURL("image/jpeg", 0.6);                // a smaller copy if the device's storage is tight
+    try { localStorage.setItem(IMG_KEY, url); } catch { throw new Error("That picture is too big to keep - try a smaller one"); }
+  }
+  for (const s of sessions) s.use("custom");            // (a new picture while it's already on)
   setCameraBackground("custom");
 }
 

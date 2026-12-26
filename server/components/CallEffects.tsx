@@ -61,9 +61,17 @@ export function CallEffectsButton({ camera, onError }: { camera?: boolean; onErr
   const [open, setOpen] = useState(false);
   const fx = useVoiceEffect();
   const bg = useCameraBackground();
-  return <span className="fx-wrap">
+  const wrap = useRef<HTMLSpanElement>(null);
+  // close when you click somewhere else (not when the mouse leaves: picking a file to upload moves it away)
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+  return <span className="fx-wrap" ref={wrap}>
     <button type="button" className={`btn${fx !== "none" || bg !== "none" ? " primary" : ""}`} title="Voice changer and background" onClick={() => setOpen(!open)}>🎭</button>
-    {open && <div className="fx-panel" onMouseLeave={() => setOpen(false)}>
+    {open && <div className="fx-panel">
       <b>Voice changer</b>
       <VoiceEffectPicker />
       <b>Camera background</b>
