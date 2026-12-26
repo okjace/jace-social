@@ -92,9 +92,26 @@ function getSegmenter(): Promise<Segmenter> {
           modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
           delegate,
         },
+        // the graphics chip needs a surface of its own to work on
+        ...(delegate === "GPU" ? { canvas: document.createElement("canvas") } : {}),
         runningMode: "VIDEO", outputConfidenceMasks: true, outputCategoryMask: false,
       });
-      try { return await make("GPU"); } catch { return make("CPU"); }
+      // try it on a blank frame: some devices make a graphics-chip finder that then fails on every frame
+      const works = (x: Segmenter) => {
+        const c = document.createElement("canvas"); c.width = 64; c.height = 36;
+        c.getContext("2d")!.fillRect(0, 0, 64, 36);
+        let ok = false;
+        x.segmentForVideo(c, 1, (r) => { ok = !!r.confidenceMasks?.length; });
+        return ok;
+      };
+      try {
+        const gpu = await make("GPU");
+        try { if (works(gpu)) return gpu; } catch { /* fall through */ }
+        gpu.close();
+      } catch { /* no graphics chip finder */ }
+      const cpu = await make("CPU");
+      if (!works(cpu)) { cpu.close(); throw new Error("the person finder doesn't run here"); }
+      return cpu;
     })();
     segmenter.catch(() => { segmenter = null; });       // try again next time
   }
@@ -104,12 +121,32 @@ function getSegmenter(): Promise<Segmenter> {
 type Session = { use: (b: CameraBackground) => void };
 const sessions = new Set<Session>();
 
-/** The camera with your background -> a stream to send (the camera itself when there's none). */
+// why a background couldn't start (the 🎭 panel and Settings show it)
+const errorListeners = new Set<(m: string) => void>();
+export function onBackgroundError(fn: (m: string) => void) { errorListeners.add(fn); return () => { errorListeners.delete(fn); }; }
+let lastError = "";
+export const backgroundError = () => lastError;
+function report(e: unknown) {
+  console.warn("camera background unavailable", e);
+  lastError = "The background couldn't start on this device (its graphics can't run the person finder) - your plain camera is shown.";
+  for (const fn of errorListeners) fn(lastError);
+}
+
+/**
+ * The camera with your background -> a stream to send. The camera always goes through here (with no
+ * background it's just copied, which is cheap), so picking a background while the camera is on works
+ * at once; the person finder loads the first time a background is picked.
+ */
 export async function withBackground(cam: MediaStream): Promise<MediaStream> {
   const raw = cam.getVideoTracks()[0];
-  if (!raw || cameraBackground() === "none" || typeof document === "undefined") return cam;
-  let seg: Segmenter;
-  try { seg = await getSegmenter(); } catch (e) { console.warn("camera background unavailable", e); return cam; }
+  if (!raw || typeof document === "undefined") return cam;
+  let seg: Segmenter | null = null;
+  let loading = false;
+  const needSeg = () => {
+    if (seg || loading || mode === "none") return;
+    loading = true;
+    getSegmenter().then((x) => { seg = x; lastError = ""; }, report).finally(() => { loading = false; });
+  };
 
   const video = document.createElement("video");
   video.muted = true; video.playsInline = true; video.srcObject = cam;
@@ -129,7 +166,9 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
   let bg: CanvasImageSource | null = null;
   const loadBg = async () => { bg = mode === "blur" || mode === "none" ? null : await backgroundImage(mode, W, H); };
   await loadBg();
-  const session: Session = { use: (b) => { mode = b; void loadBg(); } };
+  needSeg();
+  let gotMask = false;
+  const session: Session = { use: (b) => { mode = b; void loadBg(); needSeg(); } };
   sessions.add(session);
 
   let running = true;
@@ -137,11 +176,12 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
   const draw = () => {
     if (!running) return;
     if (video.readyState >= 2) {
-      if (mode === "none") { g.drawImage(video, 0, 0, W, H); }
+      if (mode === "none" || !seg) { g.drawImage(video, 0, 0, W, H); }   // no background (or still loading)
       else {
         let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
         try {
           seg.segmentForVideo(video, ts, (res) => {
+            gotMask = true;
             const m = res.confidenceMasks?.[0];
             if (!m) return;
             if (mask.width !== m.width || mask.height !== m.height || !maskData) {
@@ -152,6 +192,7 @@ export async function withBackground(cam: MediaStream): Promise<MediaStream> {
             mg.putImageData(maskData, 0, 0);
           });
         } catch { /* a skipped frame */ }
+        if (!gotMask) { g.drawImage(video, 0, 0, W, H); schedule(); return; }
         g.save();
         g.clearRect(0, 0, W, H);
         g.imageSmoothingEnabled = true;

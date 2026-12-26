@@ -3,8 +3,8 @@
 // voice channels and call links (changes there are live).
 import { useEffect, useRef, useState } from "react";
 import { VOICE_EFFECTS, onVoiceEffect, setVoiceEffect, voiceEffect, type VoiceEffect } from "@/lib/voiceChanger";
-import { BACKGROUND_PRESETS, cameraBackground, onCameraBackground, setCameraBackground, setCustomBackground, customBackground,
-  type CameraBackground } from "@/lib/cameraBackground";
+import { BACKGROUND_PRESETS, backgroundError, cameraBackground, onBackgroundError, onCameraBackground, setCameraBackground,
+  setCustomBackground, customBackground, type CameraBackground } from "@/lib/cameraBackground";
 
 export function useVoiceEffect(): VoiceEffect {
   const [e, setE] = useState<VoiceEffect>("none");
@@ -33,8 +33,10 @@ export function BackgroundPicker({ onError }: { onError?: (m: string) => void })
   const file = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState("");
   useEffect(() => setCustom(customBackground()), [current]);
+  const [problem, setProblem] = useState("");
+  useEffect(() => { setProblem(backgroundError()); return onBackgroundError(setProblem); }, []);
   const swatch = (stops: string[]) => ({ background: `linear-gradient(135deg, ${stops.join(", ")})` });
-  return <div className="fx-grid bg">
+  return <><div className="fx-grid bg">
     <button type="button" className={`bg-swatch${current === "none" ? " on" : ""}`} onClick={() => setCameraBackground("none")}><span>None</span></button>
     <button type="button" className={`bg-swatch blur${current === "blur" ? " on" : ""}`} onClick={() => setCameraBackground("blur")}><span>Blur</span></button>
     {BACKGROUND_PRESETS.map((p) => (
@@ -50,7 +52,8 @@ export function BackgroundPicker({ onError }: { onError?: (m: string) => void })
       if (!f) return;
       try { await setCustomBackground(f); } catch (err) { onError?.((err as Error).message); }
     }} />
-  </div>;
+  </div>
+  {problem && current !== "none" && <p className="error small" style={{ margin: 0 }}>{problem}</p>}</>;
 }
 
 /** The 🎭 button in a call: a small panel with both pickers. */
@@ -58,7 +61,6 @@ export function CallEffectsButton({ camera, onError }: { camera?: boolean; onErr
   const [open, setOpen] = useState(false);
   const fx = useVoiceEffect();
   const bg = useCameraBackground();
-  const [startedBg] = useState(bg);
   return <span className="fx-wrap">
     <button type="button" className={`btn${fx !== "none" || bg !== "none" ? " primary" : ""}`} title="Voice changer and background" onClick={() => setOpen(!open)}>🎭</button>
     {open && <div className="fx-panel" onMouseLeave={() => setOpen(false)}>
@@ -66,7 +68,7 @@ export function CallEffectsButton({ camera, onError }: { camera?: boolean; onErr
       <VoiceEffectPicker />
       <b>Camera background</b>
       <BackgroundPicker onError={onError} />
-      {camera && startedBg === "none" && bg !== "none" && <p className="muted small" style={{ margin: 0 }}>Turn your camera off and on to start the background.</p>}
+      {!camera && <p className="muted small" style={{ margin: 0 }}>Turn on your camera to see the background.</p>}
     </div>}
   </span>;
 }
